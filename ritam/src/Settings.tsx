@@ -1,10 +1,11 @@
 import { useState, useRef } from 'react'
-import { Check, CloudOff, Download, FileUp, Laptop, Minus, Moon, Plus, Sun, Timer, Upload } from 'lucide-react'
+import { Check, CloudOff, Download, FileUp, Bell, Laptop, Minus, Moon, Plus, Sun, Timer, Upload } from 'lucide-react'
 import { type Data, fmt, iso, type Preferences, type Profile } from './model'
 import { inspectFile, plateSizes, serializePlan, type Preview } from './backup'
 import { exportFile } from './storage'
 import { Modal } from './Modal'
 import { FoodGoals } from './MealEditor'
+import { armSignal,canStayAwake,playSignal } from './useWorkoutDevice'
 import { AppSetup } from './AppSetup'
 import type {AppInstall} from './useAppInstall'
 import './settings.css'
@@ -134,6 +135,17 @@ export function Settings({data,onChange,profile,app,saving}:Props){
         <button className="pref-timer" role="switch" aria-checked={settings.rest} onClick={()=>update({rest:!settings.rest})}>
           <Timer size={20}/>Odmor nakon serije<span aria-hidden="true"/>
         </button>
+        {settings.rest&&<button className="pref-timer" role="switch" aria-checked={settings.restSignal!==false} onClick={()=>{
+          const on=settings.restSignal===false
+          update({restSignal:on})
+          if(on){armSignal();setTimeout(playSignal,150)}
+        }}>
+          <Bell size={20}/>Zvuk i vibracija za kraj odmora<span aria-hidden="true"/>
+        </button>}
+        {canStayAwake()&&<button className="pref-timer" role="switch" aria-checked={!!settings.awake} onClick={()=>update({awake:!settings.awake})}>
+          <Sun size={20}/>Zaslon upaljen tijekom treninga<span aria-hidden="true"/>
+        </button>}
+        <p className="muted">Signal radi dok je Ritam otvoren na zaslonu. Vibracija nije dostupna na iPhoneu.</p>
         <div><h3>Dostupni parovi ploča</h3>
           <p className="muted">Jedan par znači jednu ploču na svakoj strani šipke. Za nedostupnu veličinu postavi nulu.</p></div>
         <div>{plateSizes.map((size,index)=>{

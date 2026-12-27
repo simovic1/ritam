@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import { useRef,useState } from 'react'
 import { ArrowDown,ArrowUp,ArrowLeftRight,CalendarPlus,Check,ChevronDown,Copy,Play,Plus,Trash2 } from 'lucide-react'
-import { fmt,uid,addDays,iso,monday,weekday,type Exercise,type Template,type Data,type Period,type Kind,type Variant,type Session } from './model'
-import { blank,copyPeriod,periodAt,startSession,variantExercises,type Slot } from './planLogic'
+import { fmt,niceDate,uid,addDays,iso,monday,weekday,type Exercise,type Template,type Data,type Period,type Kind,type Variant,type Session } from './model'
+import { blank,copyPeriod,editCount,periodAt,startSession,suggestLoad,variantExercises,type Slot } from './planLogic'
 import { ExercisePicker } from './ExercisePicker'
 import { Modal } from './Modal'
 
@@ -27,14 +27,17 @@ export function Num({label,value,min=0,max=2000,integer=false,optional=false,onV
   </label>
 }
 function ExerciseEditor({e,patch,replace,remove,move,first,last,simple=false}:{e:Exercise;patch:(p:Partial<Exercise>)=>void;replace:()=>void;remove:()=>void;move:(n:number)=>void;first:boolean;last:boolean;simple?:boolean}){
+  // Typing "12" passes through "1". Clamp related counts against their
+  // values at focus time so the first digit doesn't overwrite them.
+  const initial=useRef(e)
   return <details className="exercise-editor">
     <summary><span>{e.name}<small>{e.sets} × {e.min}{e.max>e.min?'–'+e.max:''} · {fmt(e.kg)} kg{e.equipment==='bučice'?' po ruci':''} · {e.equipment}</small></span><ChevronDown/></summary>
     <div className="stack">
       <button className="btn" onClick={replace}><ArrowLeftRight/>Zamijeni vježbu ili opremu</button>
-      <div className="fields three">
-        <Num label="Serije" value={e.sets} integer min={1} max={50} onValue={sets=>patch({sets,short:e.short===undefined?undefined:Math.min(sets,e.short),quick:e.quick===undefined?undefined:Math.min(sets,e.quick)})}/>
-        <Num label="Pon. od" integer value={e.min} min={1} max={500} onValue={min=>patch({min,max:Math.max(min,e.max)})}/>
-        <Num label="Pon. do" integer value={e.max} min={1} max={500} onValue={max=>patch({max,min:Math.min(max,e.min)})}/>
+      <div className="fields three" onFocusCapture={()=>{initial.current=e}}>
+        <Num label="Serije" value={e.sets} integer min={1} max={50} onValue={n=>patch(editCount(initial.current,'sets',n))}/>
+        <Num label="Pon. od" integer value={e.min} min={1} max={500} onValue={n=>patch(editCount(initial.current,'min',n))}/>
+        <Num label="Pon. do" integer value={e.max} min={1} max={500} onValue={n=>patch(editCount(initial.current,'max',n))}/>
         <Num label={e.equipment==='bučice'?'kg po ruci':'Kilaža (kg)'} value={e.kg} onValue={kg=>patch({kg})}/>
         <Num label="Ciljni RPE" value={e.rpe} optional min={1} max={10} onValue={rpe=>patch({rpe:rpe||undefined})}/>
         <Num label="Odmor (s)" value={e.rest} integer max={3600} onValue={rest=>patch({rest})}/>
@@ -81,7 +84,26 @@ function ExerciseList({data,items,update,simple=false}:{data:Data;items:Exercise
   </div>
 }
 
-export function Start({data,date,slot,onClose,onStart,initial}:{data:Data;date:string;slot?:Slot;onClose:()=>void;onStart:(s:Session)=>void;initial?:Template}){
+function LoadSuggestions({data,date,items,update}:{data:Data;date:string;items:Exercise[];update:(items:Exercise[])=>void}){
+  const offers=items.flatMap(e=>{
+    const offer=suggestLoad(data,date,e)
+    return offer&&offer.kg!==e.kg?[{e,...offer}]:[]
+  })
+  if(!offers.length)return null
+  const apply=(ids:string[])=>update(items.map(e=>{
+    const offer=offers.find(o=>o.e.id===e.id&&ids.includes(e.id))
+    return offer?{...e,kg:offer.kg}:e
+  }))
+  return <section className="inset stack" aria-label="Prijedlog kilaže">
+    <div className="between"><b>Prijedlog kilaže</b>
+      {offers.length>1&&<button className="btn" onClick={()=>apply(offers.map(o=>o.e.id))}>Primijeni sve</button>}</div>
+    {offers.map(({e,kg,raised,date,sets})=><div className="between" key={e.id}>
+      <span>{e.name}<br/><small className="muted">{niceDate(date)} · {fmt(sets.at(-1)!.kg)} kg × {sets.map(s=>s.reps).join(', ')}{raised?' · gornja granica dosegnuta':''}</small></span>
+      <button className="btn" style={{flex:'none',whiteSpace:'nowrap'}} aria-label={'Primijeni '+fmt(kg)+' kg · '+e.name} onClick={()=>apply([e.id])}>{fmt(kg)} kg</button>
+    </div>)}
+  </section>
+}
+export function Start({data,date,slot,onClose,onStart,initial,past=false}:{past?:boolean;data:Data;date:string;slot?:Slot;onClose:()=>void;onStart:(s:Session)=>void;initial?:Template}){
   const available=periodAt(data,date)?.templates??[]
   const [original,choose]=useState(()=>slot?.template??initial??blank('Slobodni trening'))
   const [variant,setVariant]=useState<Variant>('Cijeli')
@@ -90,7 +112,7 @@ export function Start({data,date,slot,onClose,onStart,initial}:{data:Data;date:s
   const strength=original.kind==='snaga'
   function change(t:Template,v:Variant){choose(t);setVariant(v);setItems(variantExercises(t,v))}
   const snapshot=custom?{...original,exercises:strength?items:[],name:original.name.trim()||'Slobodni trening'}:original
-  return <Modal title="Započni trening" onClose={onClose}><div className="stack">
+  return <Modal title={past?'Upiši prošli trening':'Započni trening'} onClose={onClose}><div className="stack">
     <span className="muted">{new Date(date+'T12:00:00').toLocaleDateString('hr',{weekday:'long',day:'numeric',month:'long'})}</span>
     {!slot&&available.length>0&&<label className="field">Iz plana<select value={custom?'':original.id} onChange={e=>{
       const t=available.find(t=>t.id===e.target.value);setCustom(!t);change(t??blank('Slobodni trening'),'Cijeli')
@@ -99,13 +121,14 @@ export function Start({data,date,slot,onClose,onStart,initial}:{data:Data;date:s
       <label className="field">Naziv<input maxLength={100} value={original.name} onChange={e=>choose({...original,name:e.target.value})}/></label>
       <label className="field">Vrsta<select value={original.kind} onChange={e=>choose({...original,kind:e.target.value as Kind})}>{kinds.map(k=><option key={k}>{k}</option>)}</select></label>
     </div>:<h3>{original.name}</h3>}
-    {!custom&&strength&&<div className="seg">{(['Cijeli','Skraćeni','10 min'] as Variant[]).map(v=><button key={v} aria-pressed={variant===v} onClick={()=>change(original,v)}>{v}</button>)}</div>}
+    {!custom&&strength&&<div className="seg">{(['Cijeli','Skraćeni','10 min'] as Variant[]).map(v=><button key={v} aria-pressed={variant===v} onClick={()=>{if(variant!==v)change(original,v)}}>{v}</button>)}</div>}
     {original.before&&<p>{original.before}</p>}
     {original.instructions&&<p className="muted">{original.instructions}</p>}
     {strength&&<><small className="muted">{items.length?'Dodirni vježbu za promjenu serija i opterećenja. Izmjene vrijede samo za ovaj trening.':'Odaberi vježbe za ovaj trening.'}</small>
+      <LoadSuggestions data={data} date={date} items={items} update={setItems}/>
       <ExerciseList simple data={data} items={items} update={setItems} key={original.id+variant}/>
     </>}
-    <button className="btn primary big" disabled={strength&&(!items.length||items.some(e=>!e.name.trim()))} onClick={()=>onStart(startSession(snapshot,items,date,variant,slot?.key))}><Play/>Kreni</button>
+    <button className="btn primary big" disabled={strength&&(!items.length||items.some(e=>!e.name.trim()))} onClick={()=>onStart(startSession(snapshot,items,date,variant,slot?.key))}>{past?<><Check/>Upiši rezultate</>:<><Play/>Kreni</>}</button>
   </div></Modal>
 }
 
@@ -164,7 +187,7 @@ export function Plan({data,onChange,onStart}:{onStart:(t:Template)=>void}&AppDat
       {p.templates.map(k=><div className="card stack" key={k.id}>
         <div className="between"><div><h3>{k.name}</h3><small className="muted">{k.kind} · {k.days.map(d=>days[d-1]).join(', ')||'Bez termina'}</small></div>
           <button className="btn" onClick={()=>setEdit(k.id)}>Uredi</button></div>
-        {k.exercises.map(e=><div className="between" key={e.id}><span>{e.name}</span><b>{e.sets} × {e.min}–{e.max} · {fmt(e.kg)} kg</b></div>)}
+        {k.kind==='snaga'&&k.exercises.map(e=><div className="between" key={e.id}><span>{e.name}</span><b>{e.sets} × {e.min}–{e.max} · {fmt(e.kg)} kg</b></div>)}
         <button className="btn" onClick={()=>onStart(k)}><Play/>Pokreni danas</button>
       </div>)}
       </>}

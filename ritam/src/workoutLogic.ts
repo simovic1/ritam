@@ -85,7 +85,13 @@ export function confirmEntry(session: Session, entry: LiftSet, rest: boolean, no
     updated = changeEntry(updated, { ...next, kg: entry.kg, reps: entry.reps })
   }
   const more = updated.lifts.some(l => l.entries.some(pending))
-  return { ...updated, restUntil: rest && more && lift.rest > 0 ? now + lift.rest * 1000 : undefined }
+  return { ...updated, activeAt: now, restUntil: rest && more && lift.rest > 0 ? now + lift.rest * 1000 : undefined }
+}
+
+// A workout left open overnight ended with its last confirmed set, not now.
+export function sessionEnd(session: Session, now: number) {
+  const { activeAt } = session
+  return activeAt != null && now - activeAt > 30 * 60000 ? activeAt : now
 }
 
 export function reorder(session: Session, index: number, direction: -1 | 1): Session {
@@ -122,20 +128,33 @@ export function nextLift(session: Session): number {
   return session.lifts.findIndex((lift, idx) => idx < session.current && hasOpenSets(lift))
 }
 
+// Sessions are normally appended in order, but imports or later edits can
+// backdate them. Scan once and skip older lifts after finding a match.
+export function previousMatch<T>(sessions: Session[], current: Pick<Session, 'id' | 'date' | 'startedAt'>, pick: (s: Session) => T | undefined) {
+  let best: {session: Session; match: T} | undefined
+  for (let i = sessions.length - 1; i >= 0; i--) {
+    const s = sessions[i]
+    if (s.endedAt == null || s.id === current.id || s.date > current.date ||
+      (s.date === current.date && s.startedAt >= current.startedAt)) continue
+    const last = best?.session
+    if (last && (s.date < last.date || (s.date === last.date && s.startedAt < last.startedAt))) continue
+    const match = pick(s)
+    if (match !== undefined) best = { session: s, match }
+  }
+  return best
+}
+
 export function previousSet(sessions: Session[], session: Session, lift: Lift, warmup: boolean) {
   const key = exerciseKey(lift)
-  const history = sessions
-    .filter(s => s.id !== session.id && s.endedAt != null &&
-      (s.date < session.date || (s.date === session.date && s.startedAt < session.startedAt)))
-    .sort((a, b) => b.date.localeCompare(a.date) || b.startedAt - a.startedAt)
-  for (const s of history) {
-    const last = s.lifts
-      .filter(l => exerciseKey(l) === key)
-      .flatMap(l => l.entries)
-      .reverse()
-      .find(entry => entry.done && entry.warmup === warmup)
-    if (last) return { date: s.date, entry: last }
-  }
+  const result = previousMatch(sessions, session, s => {
+    for (let i = s.lifts.length - 1; i >= 0; i--) {
+      const candidate = s.lifts[i]
+      if (candidate.equipment !== lift.equipment || exerciseKey(candidate) !== key) continue
+      const last = candidate.entries.findLast(entry => entry.done && entry.warmup === warmup)
+      if (last) return last
+    }
+  })
+  if (result) return { date: result.session.date, entry: result.match }
 }
 
 export function remainingSeconds(until: number, now: number) {

@@ -5,7 +5,7 @@ import {
 } from 'lucide-react'
 import {
   addDays, exerciseKey, fmt, volume, weekday,
-  type Data, type Exercise, type Measurement, type Period, type Session
+  type Data, type Exercise, type FoodDay, type Measurement, type Period, type Session
 } from './model'
 import {
   byDay, completed, dayNumber, massTrend, percentage, rangeStart, scaleTicks, strengthTrend,
@@ -183,20 +183,31 @@ function Plot({points, averages, metric, start, today, title, unit, goal, select
   </div>
 }
 
+const pageSize = 40
+function ShowMore({limit, total, onMore}: {limit: number, total: number, onMore: () => void}) {
+  if (total <= pageSize) return null
+  return <div className="rp-more">
+    <span role="status">Prikazano {Math.min(limit, total)} od {total}</span>
+    {limit < total && <button className="btn" onClick={onMore}>Prikaži još <ChevronDown size={16}/></button>}
+  </div>
+}
+
 function PointTable({points, unit, mode, metric, title, open}: Pick<ChartProps, 'points' | 'unit' | 'metric' | 'title' | 'open'> & {mode: Mode}) {
+  const [limit, setLimit] = useState(pageSize)
   return <div className="rp-table-scroll">
     <table aria-label={title}>
       <thead><tr><th>Datum</th>
         {metric !== 'waist' && <th>{metric === 'mass' ? 'Prosjek 7 dana' : mode === 'volume' ? 'Serije' : 'Serija'}</th>}
         <th>{metric === 'strength' ? modes[mode] : metrics[metric]}</th>
       </tr></thead>
-      <tbody>{points.slice().reverse().map(p => <tr key={p.id}>
+      <tbody>{points.slice(-limit).reverse().map(p => <tr key={p.id}>
         <td><button onClick={() => open(p)}>{stamp(p.date, true)}</button></td>
         {metric !== 'waist' && <td>{metric === 'mass' ? p.average == null ? '—' :
           fmt(p.average, 1) + ' kg' : mode === 'volume' ? p.count : setLabel(p)}</td>}
         <td>{p.record && <Trophy size={13} aria-label="Osobni rekord" />} {fmt(p.value, metric === 'strength' ? mode === 'estimate' ? 1 : 3 : 2)} {unit}</td>
       </tr>)}</tbody>
     </table>
+    <ShowMore limit={limit} total={points.length} onMore={() => setLimit(n => n + pageSize)} />
   </div>
 }
 
@@ -252,8 +263,9 @@ export function Progress({compact, data, today, exercise, fromLibrary, onRecord,
   // Give a new diary's first few points the full canvas. An explicit range
   // always wins and every distance on the x axis still represents real days.
   const [manualRange, setRange] = useState<Range|undefined>(fromLibrary?'all':undefined)
-  const range = manualRange ?? (history[0]?.date < addDays(today,-29) ||
-    data.measurements.some(m=>m.date<addDays(today,-29)) ? '90' : 'all')
+  const monthStart = addDays(today, -29)
+  const range = manualRange ?? (history[0]?.date < monthStart ||
+    data.measurements.some(m=>m.date<monthStart) ? '90' : 'all')
   const [table, showTable] = useState(false)
   const [info, showInfo] = useState(false)
   const [selection, select] = useState<string>()
@@ -299,16 +311,16 @@ export function Progress({compact, data, today, exercise, fromLibrary, onRecord,
       }
     }
   }, [data.measurements, history, metric, mode, range, today])
-  const mass = useMemo(() => massTrend(data.measurements, today), [data.measurements, today])
+  const mass = useMemo(() => metric === 'mass' ? massTrend(data.measurements, today) : undefined, [metric, data.measurements, today])
   const fullSeries = useMemo(() => {
     if (metric === 'strength') return strengthTrend(history, key, mode)
-    if (metric === 'mass') return mass.points
+    if (mass) return mass.points
     return waistTrend(data.measurements, today)
   }, [metric, history, key, mode, mass, today, data.measurements])
   const start = rangeStart(range, today, fullSeries[0]?.date)
-  const points: Point[] = fullSeries.filter(p => p.date >= start)
-  const averages = metric === 'mass' ? mass.line.filter(a => a.date >= start) : []
-  const boundaries = data.periods.filter(p => p.start >= start && p.start <= today)
+  const points: Point[] = useMemo(() => fullSeries.filter(p => p.date >= start), [fullSeries, start])
+  const averages = useMemo(() => mass?.line.filter(a => a.date >= start) ?? [], [mass, start])
+  const boundaries = useMemo(() => data.periods.filter(p => p.start >= start && p.start <= today), [data.periods, start, today])
   const selected = points.findIndex(p => p.id === selection)
   const index = selected < 0 ? points.length - 1 : selected
   const point = points[index]
@@ -384,14 +396,14 @@ export function Progress({compact, data, today, exercise, fromLibrary, onRecord,
         </button>
         {!compact && <div className="rp-legends">
           {goal != null && <span className="rp-goal">Cilj {fmt(goal)} {unit}</span>}
-          {metric === 'mass' && <span className="rp-smooth">{mass.today.average == null ?
+          {mass && <span className="rp-smooth">{mass.today.average == null ?
             'Zadnjih 7 dana · nedostaje ' + mass.today.missing + (mass.today.missing === 1 ? ' vaganje' : ' vaganja') :
             'Prosjek zadnjih 7 dana · ' + fmt(mass.today.average, 1) + ' kg'}</span>}
           {metric === 'waist' && <span>Zadnje mjerenje u tjednu</span>}
           {points.some(p => p.record) && <span className="rp-record">Osobni rekord</span>}
           {boundaries.map(p => <span className="rp-period" key={p.id}>{dated(p.start, today)} · {p.name}</span>)}
         </div>}
-        {table && <PointTable points={points} unit={unit} mode={mode} metric={metric} title={title} open={open} />}
+        {table && <PointTable key={JSON.stringify([metric, mode, key, range])} points={points} unit={unit} mode={mode} metric={metric} title={title} open={open} />}
       </> : <div className="rp-empty">
         {fullSeries.length > 0 ? <>
           <strong>Nema zapisa u ovom razdoblju</strong>
@@ -614,77 +626,113 @@ function summary(m: Measurement) {
 }
 
 const filters = {all: 'Sve', workouts: 'Treninzi', measurements: 'Mjerenja', meals:'Obroci'}
+type ArchiveRow = {date: string} & ({session: Session} | {food: FoodDay} | {measurement: Measurement})
+
+function FoodRow({food, query, onFood}: {food: FoodDay, query: string, onFood?: (date: string) => void}) {
+  const {kcal, protein, partialProtein} = totals(food)
+  const total = food.meals.length
+  const caption = total + (singular(total) ? ' obrok' : ' obroka') +
+    (protein === undefined ? '' : ' · ' + (partialProtein ? '≥ ' : '') + fmt(protein) + ' g proteina')
+  return <button className="rp-log" onClick={() => onFood?.(food.id)}>
+    <span className="rp-icon"><Utensils size={19}/></span>
+    <span className="rp-main"><b>Prehrana · {fmt(kcal!)} kcal</b><span>{caption}</span>
+      {query && food.meals.filter(m => simple(m.kind+' '+(m.name??'')).includes(query)).map(m =>
+        <span key={m.id}>{m.name || m.kind} · {fmt(m.kcal)} kcal</span>)}
+      <span>{food.complete ? 'Potpun unos' : 'Djelomičan unos'}</span>
+    </span>
+    <time dateTime={food.id}>{stamp(food.id)}</time><ChevronRight size={17} />
+  </button>
+}
+
+function searchRow(item: ArchiveRow) {
+  const date = stamp(item.date, true) + ' ' + monthName(item.date) + ' ' + item.date
+  if ('session' in item) {
+    const {plan, note, lifts} = item.session
+    return {
+      text: simple([date, plan.name, plan.kind, note].join(' ')),
+      lifts: lifts.filter(l => l.entries.some(working)).map(l => ({
+        name: simple(l.name + ' ' + l.equipment), id: libraryId(l)
+      }))
+    }
+  }
+  if ('food' in item) {
+    const names = item.food.meals.map(m => m.kind + ' ' + (m.name ?? '')).join(' · ')
+    return {text: simple([date, 'Prehrana Obroci', totals(item.food).kcal, 'kcal', names].join(' '))}
+  }
+  return {text: simple(date + ' Jutarnji unos ' + summary(item.measurement))}
+}
+
 export function History({data, today, onRecord, onMeasure,onFood}: CommonProps&{onFood?:(date:string)=>void}) {
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState<keyof typeof filters>('all')
   const [month, setMonth] = useState('all')
   const query = simple(search)
-  const aliases = useMemo(() => query && /[a-z0-9]/.test(query)
-    ? new Set([...relatedItems(data).values()].filter(i=>rank(i,query)>=0).map(i=>i.id))
-    : new Set<string>(), [query,data])
-  const matchesLift = (e: Exercise) => simple(e.name+' '+e.equipment).includes(query) || aliases.has(libraryId(e))
-  const items = useMemo(() => [
-    ...completed(data.sessions, today).reverse().map(session => ({
-      date: session.date, session, search: simple([session.plan.name, session.plan.kind, session.note].join(' '))
-    })),
-    ...data.nutrition.filter(d=>d.id<=today).map(food=>{
-      const {kcal,protein,partialProtein}=totals(food)
-      const names=food.meals.map(m=>m.name||m.kind).join(' · ')
-      const total=food.meals.length
-      const caption=total+(total%10===1&&total%100!==11?' obrok':' obroka')+
-        (protein===undefined?'':' · '+(partialProtein?'≥ ':'')+fmt(protein)+' g proteina')
-      return {date:food.id,food,kcal,caption,search:simple(['Prehrana Obroci',kcal,'kcal',names,...food.meals.map(m=>m.kind)].join(' '))}
-    }),
-    ...data.measurements.filter(m => m.date <= today).map(measurement => ({
-      date: measurement.date, measurement, search: simple('Jutarnji unos ' + summary(measurement))
-    }))
+  const [limit, setLimit] = useState(pageSize)
+  const items = useMemo<ArchiveRow[]>(() => [
+    ...completed(data.sessions, today).reverse().map(session => ({date: session.date, session})),
+    ...data.nutrition.filter(d => d.id <= today).map(food => ({date: food.id, food})),
+    ...data.measurements.filter(m => m.date <= today).map(measurement => ({date: measurement.date, measurement}))
   ].sort((a, b) => b.date.localeCompare(a.date)), [data.sessions, data.measurements, data.nutrition, today])
-  const months = {all: 'Svi mjeseci', ...Object.fromEntries(items.map(item => [item.date.slice(0, 7), monthName(item.date)]))}
+  const months = useMemo(() => {
+    const options: Record<string, string> = {all: 'Svi mjeseci'}
+    for (const {date} of items) {
+      const month = date.slice(0, 7)
+      options[month] ??= monthName(date)
+    }
+    return options
+  }, [items])
   const selectedMonth = month in months ? month : 'all'
-  const results = items.filter(item => (filter === 'all' || filter===('session' in item?'workouts':'food' in item?'meals':'measurements')) &&
-    (selectedMonth === 'all' || item.date.startsWith(selectedMonth)) &&
-    (!query || item.search.includes(query) || stamp(item.date, true).includes(query) ||
-      ('session' in item && item.session.lifts.some(l=>l.entries.some(working)&&matchesLift(l)))))
+  const scoped = useMemo(() => items.filter(item => (filter === 'all' ||
+    filter === ('session' in item ? 'workouts' : 'food' in item ? 'meals' : 'measurements')) &&
+    (selectedMonth === 'all' || item.date.startsWith(selectedMonth))), [items, filter, selectedMonth])
+  // Index on demand and search all matching dates, including rows not yet mounted.
+  const searching = !!query
+  const index = useMemo(() => searching ? scoped.map(searchRow) : [], [searching, scoped])
+  const includeLifts = searching && (filter === 'all' || filter === 'workouts')
+  const catalog = useMemo(() => includeLifts ? [...relatedItems(data).values()] : [], [includeLifts, data])
+  const aliases = useMemo(() => /[a-z0-9]/.test(query)
+    ? new Set(catalog.filter(i => rank(i, query) >= 0).map(i => i.id))
+    : new Set<string>(), [query, catalog])
+  const matchesLift = (e: Exercise) => simple(e.name+' '+e.equipment).includes(query) || aliases.has(libraryId(e))
+  const results = useMemo(() => !query ? scoped : scoped.filter((_, i) =>
+    index[i].text.includes(query) || index[i].lifts?.some(l => l.name.includes(query) || aliases.has(l.id))
+  ), [query, scoped, index, aliases])
+  function searchFor(value: string) { setSearch(value); setLimit(pageSize) }
   return <section className="card rp-history" aria-label="Povijest treninga, mjerenja i obroka">
     <div className="rp-search">
       <Search size={20} aria-hidden />
       <input aria-label="Pretraži povijest" placeholder="Vježba, trening, mjerenje ili obrok" value={search}
-        onChange={e => setSearch(e.target.value)} />
-      {search && <button className="rp-square" aria-label="Očisti pretragu" onClick={() => setSearch('')}><X size={17} /></button>}
+        onChange={e => searchFor(e.target.value)} />
+      {search && <button className="rp-square" aria-label="Očisti pretragu" onClick={() => searchFor('')}><X size={17} /></button>}
     </div>
     <div className="rp-tabs">
       {(Object.keys(filters) as (keyof typeof filters)[]).map(id => <button key={id}
-        aria-pressed={filter === id} onClick={() => setFilter(id)}>{filters[id]}</button>)}
-      <Picker name="Mjesec" value={selectedMonth} options={months} onChange={setMonth} />
+        aria-pressed={filter === id} onClick={() => {setFilter(id); setLimit(pageSize)}}>{filters[id]}</button>)}
+      <Picker name="Mjesec" value={selectedMonth} options={months} onChange={m => {setMonth(m); setLimit(pageSize)}} />
     </div>
     {!results.length && <div className="rp-empty">
       <strong>{items.length ? 'Nema rezultata' : 'Prvi zapis'}</strong>
       {filter==='meals'&&!data.nutrition.length&&onFood?
         <><p>Unesi prvi obrok da ovdje vidiš dnevni zbroj.</p>
         <button className="btn" onClick={()=>onFood(today)}>Otvori prehranu</button></>:items.length ?
-        <button className="btn" onClick={() => {setFilter('all'); setMonth('all'); setSearch('')}}>Poništi filtre</button> :
+        <button className="btn" onClick={() => {setFilter('all'); setMonth('all'); searchFor('')}}>Poništi filtre</button> :
         <><p>Ovdje ćeš pronaći završene treninge, mjerenja i obroke.</p>
           <button className="btn" onClick={() => onMeasure(today)}>Upiši mjerenje</button></>}
     </div>}
-    {results.map((item, i) => {
+    {results.slice(0, limit).map((item, i) => {
       const current = item.date.slice(0, 7)
       const session = 'session' in item
       return <div key={session ? 's' + item.session.id : 'food' in item?'f'+item.date:'m' + item.measurement.id}>
         {results[i - 1]?.date.slice(0, 7) !== current && <h3>{monthName(current)}</h3>}
         {session ? <WorkoutRow session={item.session} record={onRecord} matchesLift={query?matchesLift:undefined} /> :
-          'food' in item?<button className="rp-log" onClick={()=>onFood?.(item.date)}>
-            <span className="rp-icon"><Utensils size={19}/></span>
-            <span className="rp-main"><b>Prehrana · {fmt(item.kcal!)} kcal</b><span>{item.caption}</span>
-              {query&&item.food.meals.filter(m=>simple(m.kind+' '+(m.name??'')).includes(query)).map(m=>
-                <span key={m.id}>{m.name||m.kind} · {fmt(m.kcal)} kcal</span>)}
-              <span>{item.food.complete?'Potpun unos':'Djelomičan unos'}</span></span>
-            <time dateTime={item.date}>{stamp(item.date)}</time><ChevronRight size={17} />
-          </button>:<button className="rp-log" onClick={() => onMeasure(item.date)}>
+          'food' in item ? <FoodRow food={item.food} onFood={onFood} query={query}/> :
+          <button className="rp-log" onClick={() => onMeasure(item.date)}>
             <span className="rp-icon rp-body"><Ruler size={20}/></span>
             <span className="rp-main"><b>Jutarnji unos</b><span>{summary(item.measurement)}</span></span>
             <time dateTime={item.date}>{stamp(item.date)}</time><ChevronRight size={17} />
           </button>}
       </div>
     })}
+    <ShowMore limit={limit} total={results.length} onMore={() => setLimit(n => n + pageSize)} />
   </section>
 }

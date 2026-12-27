@@ -33,7 +33,10 @@ Pretraga kataloga radi lokalno. Ako želiš proširiti katalog, otvori **Pretra�
 2. Odaberi vježbu i dodirni je za postavljanje broja serija, težine, ponavljanja i odmora. Odaberi **Kreni**. Za redoviti raspored koristi **Plan → Novo razdoblje → Dodaj trening**.
 3. Potvrdi seriju jednim dodirom. RPE označava doživljeni napor te serije i ostaje prazan dok ga ne upišeš. Naziv treninga otvara popis vježbi i mogućnosti preslagivanja, zamjene ili otkazivanja. Odmor se računa prema vremenu završetka.
 4. Odaberi **Završi trening**, provjeri trajanje i potvrdi. U **Napretku** dodirni točku na grafu i otvori opis ispod nje ili odaberi datum u tablici. Tipke sa strelicama mijenjaju odabranu točku, a Enter otvara zapis.
-5. U **Povijesti** pronađi vježbu po imenu ili odaberi mjesec. **Ponovi trening danas** priprema novi prijedlog prema stvarno odrađenim serijama. RPE, potvrde i datumi starog treninga ostaju u povijesti.
+5. Ako je zadnji put odrađena drukčija kilaža od planirane, prozor za početak nudi **Prijedlog kilaže**. Korak više predlaže tek kad sve planirane serije dosegnu gornju granicu ponavljanja. Primjenjuje se samo na dodir i ne mijenja plan.
+6. Za trening koji si zaboravio upisati odaberi prošli datum i **Dodaj prošli trening**. Ispravi predložene serije i odaberi **Spremi trening**. Štoperica se pritom ne pokreće.
+7. U **Postavke → Oprema i odmor** možeš isključiti zvuk i vibraciju za kraj odmora ili zadržati zaslon upaljenim tijekom treninga. Signal radi dok je Ritam otvoren na zaslonu.
+8. U **Povijesti** pronađi vježbu po imenu ili odaberi mjesec. **Ponovi trening danas** priprema novi prijedlog prema stvarno odrađenim serijama. RPE, potvrde i datumi starog treninga ostaju u povijesti.
 
 Svaka vježba u biblioteci ima trajni identifikator. Preimenovanje preko **Vježbe → Uredi** čuva graf, a postojeći zapisi zadržavaju izvorni naziv. Stariji zapisi povezuju se prema prepoznatom nazivu i istoj opremi. Za dvije različite sprave iste vrste koristi različite nazive. Za bučice se kilogrami i volumen bilježe po ruci. Procjena 1RM uzima najbolju radnu seriju od 2 do 10 ponavljanja po Epleyju. Za jedno ponavljanje prikazana je stvarna kilaža. Pripremne serije ne ulaze u volumen.
 
@@ -70,12 +73,16 @@ npm run qa
 npm run qa:library
 npm run qa:nutrition
 npm run qa:mobile
+npm run qa:training
+npm run qa:perf
 npm run preview
 ```
 
 Razvojna verzija nema servisni radnik. `npm run build` generira aplikaciju, ikone i verzioniranu predmemoriju u `dist`. `npm run preview` pokreće istu lokalnu verziju kao Windows pokretač. `npm run qa` koristi instalirani Chrome, privremene profile, izmišljene podatke i zaseban lokalni poslužitelj na portu 4189. Snimke sprema u `qa/shots`. `npm run qa:library` na portu 4192 provjerava kartu, pretragu, favorite, promjenu naziva, plan, grafove i ponovno otvaranje bez mreže.
 
 `npm run qa:nutrition` na portu 4194 provjerava unos obroka, dnevne zbrojeve, prosjek, ciljeve, uređivanje i poništavanje brisanja, povijest, izvoz i povrat kopije te povratak u trening bez mreže.
+
+`npm run qa:training` na portu 4198 provjerava naknadni unos, prijedlog kilaže, signal odmora i zaboravljeni trening. `npm run qa:perf` na portu 4196 mjeri brzinu s tri godine izmišljenih podataka.
 
 `npm run qa:mobile` pokreće zaseban poslužitelj na slobodnom lokalnom portu i privremeni Chrome profil. Provjerava instalacijske uvjete, ikone, ekrane širine 320 do 430 piksela, obnovu predmemorije, promjenu verzije i nastavak rada nakon prekida mreže. Dodatnu simulaciju iPhonea u WebKitu možeš pokrenuti iz PowerShella nakon izgradnje.
 

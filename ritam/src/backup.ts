@@ -33,7 +33,7 @@ const lift = exercise.extend({entries:z.array(entry).refine(uniqueIds)})
 const session = z.strictObject({
   id, date, startedAt:count, timezone:z.string(), endedAt:count.optional(),
   minutes:z.number().nonnegative().optional(), effort:rpe, note, variant:z.enum(['Cijeli','Skraćeni','10 min']),
-  plan:template, scheduled:note, lifts:z.array(lift).refine(uniqueIds), current:count, restUntil:count.optional(), source:note,
+  plan:template, scheduled:note, lifts:z.array(lift).refine(uniqueIds), current:count, restUntil:count.optional(), activeAt:count.optional(), source:note,
 }).refine(s=>s.endedAt!==undefined||s.plan.kind!=='snaga'||s.current<s.lifts.length)
 const measurement = z.strictObject({
   id, date, mass:goal, waist:goal, sleep:z.number().min(0).max(24).optional(),
@@ -53,7 +53,7 @@ export const plateSizes = [25,20,15,10,5,2.5,1.25]
 const settings = z.strictObject({
   theme:z.enum(['auto','light','dark']), bar:z.number().positive(), step:z.number().positive(),
   pairs:z.record(z.string().refine(key=>plateSizes.some(p=>String(p)===key)),count.max(99)),
-  rest:z.boolean(), massGoal:goal, waistGoal:goal,
+  rest:z.boolean(), restSignal:z.boolean().optional(), awake:z.boolean().optional(), massGoal:goal, waistGoal:goal,
   kcalGoal:kcal.positive().optional(), proteinGoal:protein.positive().optional(),
 })
 const item=z.strictObject({
@@ -95,6 +95,30 @@ export function validateData(raw:unknown):Data {
     throw new Error('Zapis nije valjan ('+path+'). Podaci su ostali nepromijenjeni.')
   }
   return parsed.data
+}
+// App data is immutable. Rows shared with an already validated diary only need
+// the list-wide checks, so saving one set doesn't re-read years of history.
+export function validateChanges(data:Data,valid?:Data):Data {
+  if(!valid) return validateData(data)
+  const changed=<T extends object>(rows:T[],known:T[])=>{
+    const old=new Set(known)
+    return rows.filter(row=>!old.has(row))
+  }
+  const sessions=changed(data.sessions,valid.sessions)
+  const measurements=changed(data.measurements,valid.measurements)
+  const nutrition=changed(data.nutrition,valid.nutrition)
+  const parsed=validateData({...data,sessions,measurements,nutrition})
+  const fail=(path:string)=>{throw new Error('Zapis nije valjan ('+path+'). Podaci su ostali nepromijenjeni.')}
+  if(!uniqueIds(data.sessions)||data.sessions.filter(s=>s.endedAt===undefined).length>1) fail('sessions')
+  if(!uniqueIds(data.measurements)||!distinct(data.measurements,m=>m.date)) fail('measurements')
+  if(!uniqueIds(data.nutrition)) fail('nutrition')
+  const merge=<T extends object>(rows:T[],fresh:T[],clean:T[])=>{
+    const replaced=new Map(fresh.map((row,i)=>[row,clean[i]]))
+    return rows.map(row=>replaced.get(row)??row)
+  }
+  return {...parsed,sessions:merge(data.sessions,sessions,parsed.sessions),
+    measurements:merge(data.measurements,measurements,parsed.measurements),
+    nutrition:merge(data.nutrition,nutrition,parsed.nutrition)}
 }
 export function validateClock(raw:unknown):Clock {
   const result=clockSchema.safeParse(raw)

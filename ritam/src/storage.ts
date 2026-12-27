@@ -1,5 +1,5 @@
 import { openDB, type DBSchema } from 'idb'
-import { restoredClock, serializeBackup, validateClock, validateData, type Clock } from './backup'
+import { restoredClock, serializeBackup, validateChanges, validateClock, validateData, type Clock } from './backup'
 import { type Data, type Profile } from './model'
 
 interface StoredData {
@@ -76,8 +76,12 @@ export function createStorage(name='ritam-local'){
   const channel=name+'-events'
   const tab=crypto.getRandomValues(new Uint32Array(4)).join('-')
   const revision:Partial<Record<Profile,number>>={}
+  // The last loaded or saved state shares unchanged rows with the app's data.
+  const known:Partial<Record<Profile,StoredData>>={}
   let tail=Promise.resolve()
+  let queued:{profile:Profile;data:Data;task:Promise<void>}|undefined
   function serial<T>(work:()=>Promise<T>){
+    queued=undefined
     const result=tail.then(work).catch((error:unknown)=>{
       if(error instanceof DOMException){
         if(error.name==='QuotaExceededError') throw new Error('Nema dovoljno prostora za spremanje. Izvezi kopiju i oslobodi prostor na uređaju.')
@@ -103,31 +107,46 @@ export function createStorage(name='ritam-local'){
       try{
         const row=decode(await db.get('profiles',profile))
         revision[profile]=row?.revision??0
+        known[profile]=row
         return row?.data??null
       }finally{db.close()}
     })
   }
   function save(profile:Profile,data:Data){
-    return serial(async()=>{
-      const clean=validateData(data)
+    // Rapid taps replace a save that is still waiting. A restored copy keeps
+    // its own save because its original timestamps must be written first.
+    if(queued?.profile===profile&&!restoredClock(queued.data)&&!restoredClock(data)){
+      queued.data=data
+      return queued.task
+    }
+    const job={profile,data,task:Promise.resolve()}
+    job.task=serial(async()=>{
+      if(queued===job) queued=undefined
+      const {data}=job
+      const base=known[profile]
+      const clean=validateChanges(data,base?.data)
       const db=await connect()
       try{
         // Both the revision check and the write run in one transaction. A
         // failing import, stale tab, or quota error cannot overwrite a profile.
         const tx=db.transaction('profiles','readwrite')
         const raw=await tx.store.get(profile)
-        const prior=decode(raw)
-        if((prior?.revision??0)!==(revision[profile]??0)) throw new StaleDataError()
+        const current=object(raw)&&'data' in raw?raw.revision:0
+        if(current!==(revision[profile]??0)) throw new StaleDataError()
+        const prior=raw!==undefined&&base?.revision===current?base:decode(raw)
         const next=(prior?.revision??0)+1
         const clock=updateClock(prior,data)
         const put=tx.store.put({data:clean,clock,revision:next},profile)
         await Promise.all([put,tx.done])
         revision[profile]=next
+        known[profile]={data,clock,revision:next}
       }finally{db.close()}
       const bc=broadcast()
       bc?.postMessage({profile,tab})
       bc?.close()
     })
+    queued=job
+    return job.task
   }
   function watch(profile:Profile,notify:()=>void){
     const bc=broadcast()

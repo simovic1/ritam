@@ -10,7 +10,9 @@
     "qa": "node qa/browser.mjs",
     "qa:library": "node qa/library.mjs",
     "qa:nutrition": "node qa/nutrition.mjs",
-    "qa:mobile": "node qa/mobile.mjs"
+    "qa:mobile": "node qa/mobile.mjs",
+    "qa:training": "node qa/training.mjs",
+    "qa:perf": "node qa/performance.mjs"
   },
   "type": "module",
   "dependencies": {

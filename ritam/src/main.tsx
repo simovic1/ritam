@@ -12,13 +12,14 @@ import { Barbell } from './Barbell'
 import { plateLoad } from './workoutLogic'
 import { Progress, History } from './Progress'
 import { Plan, Start, days } from './Plan'
-import { moveSlot,slots,periodAt,repeatTemplate,type Slot } from './planLogic'
+import { moveSlot,pastSession,slots,periodAt,repeatTemplate,type Slot } from './planLogic'
 import { Settings } from './Settings'
 import { MeasurementDialog,RecordDialog,comparison } from './Records'
 import { Modal } from './Modal'
 import { Library, LibraryCommit } from './Library'
 import { BookOpen,Utensils,Smartphone } from 'lucide-react'
 import { useAppInstall } from './useAppInstall'
+import { useAwake,useRestSignal } from './useWorkoutDevice'
 import { offlineLabel } from './AppSetup'
 import { MealShortcut,Nutrition } from './NutritionPage'
 import { MealEditor,type MealRequest } from './MealEditor'
@@ -28,7 +29,7 @@ const pages=['Danas','Napredak','Povijest','Plan','Vježbe','Prehrana','Postavke
 const icons=[Dumbbell,ChartNoAxesCombined,HistoryIcon,ClipboardList,BookOpen,Utensils,Settings2]
 type Page=typeof pages[number]
 const hashFor=(page:Page)=>page==='Vježbe'?'#vjezbe':page==='Prehrana'?'#prehrana':page==='Postavke'?'#postavke':''
-type Dialog={type:'record';id:string}|{type:'measure';date:string;focus?:'mass'|'waist'}|{type:'start';date:string;slot?:Slot;initial?:Template}|{type:'move';slot:Slot}|({type:'meal'}&MealRequest)
+type Dialog={type:'record';id:string}|{type:'past';session:Session}|{type:'measure';date:string;focus?:'mass'|'waist'}|{type:'start';date:string;slot?:Slot;initial?:Template}|{type:'move';slot:Slot}|({type:'meal'}&MealRequest)
 const profile:Profile=new URLSearchParams(location.search).has('primjer')?'demo':'personal'
 function Brand(){
   return <div className="brand"><svg viewBox="0 0 42 32" width="36" height="28" aria-hidden="true"><path fill="currentColor" d="M1 30 11 2h8L9 30zm11 0L22 2h8L20 30zm11 0L33 2h8L31 30z"/></svg>RITAM</div>
@@ -61,6 +62,8 @@ function App(){
   const app=useAppInstall()
   const lastDay=useRef(today)
   const active=data?.sessions.find(s=>!s.endedAt)
+  useRestSignal(!!active,!!data?.settings.rest&&data.settings.restSignal!==false,active?.restUntil)
+  useAwake(!!active&&!!data?.settings.awake)
   const isDark=data?.settings.theme==='auto'?dark:data?.settings.theme==='dark'
   useEffect(()=>{
     if(today===lastDay.current)return
@@ -208,7 +211,7 @@ function App(){
                   <p>{!d.periods.length&&!d.sessions.length?'Odaberi vježbe i upiši prvu seriju. Trening možeš složiti i u Planu.':'Unesi mjerenje ili zabilježi dodatnu aktivnost.'}</p>}
               {last&&!slot?<button className="btn primary big" onClick={()=>record(last.id)}>Pogledaj sažetak<ArrowRight/></button>:isFuture?
                 <button className="btn primary big" onClick={()=>navigate('Plan')}><CalendarDays/>Otvori plan</button>:
-                <button className="btn primary big" onClick={()=>start(slot)}><Play/>{active?'Nastavi trening':planned?'Kreni':date<today?'Dodaj prošli trening':'Započni trening'}</button>}
+                <button className="btn primary big" onClick={()=>start(slot)}><Play/>{active?'Nastavi trening':planned?(date<today?'Upiši odrađeni trening':'Kreni'):date<today?'Dodaj prošli trening':'Započni trening'}</button>}
             </section>}
             {(schedule.length>0||daySessions.length>0)&&<div className="card daily-list">
               {schedule.map(item=><div key={item.key} className="between">
@@ -250,10 +253,12 @@ function App(){
     {dialog?.type==='move'&&<MoveDialog slot={dialog.slot} onClose={close} onMove={to=>{
       commit(moveSlot(d,dialog.slot,to),to?'Termin premješten':'Termin preskočen');if(to)setDate(to);close()
     }}/>}
-    {dialog?.type==='start'&&<Start data={d} date={dialog.date} slot={dialog.slot} initial={dialog.initial} onClose={close} onStart={s=>{
+    {dialog?.type==='start'&&<Start data={d} date={dialog.date} slot={dialog.slot} initial={dialog.initial} past={dialog.date<today} onClose={close} onStart={s=>{
+      if(s.date<today){open({type:'past',session:pastSession(s)});return}
       commit({...d,sessions:[...d.sessions,s]});navigate('Danas');setDate(s.date)
     }}/>}
     {dialog?.type==='record'&&<RecordDialog data={d} id={dialog.id} onClose={close} onChange={commit} onRepeat={active?undefined:s=>start(undefined,repeatTemplate(s))}/>}
+    {dialog?.type==='past'&&<RecordDialog data={d} draft={dialog.session} onClose={close} onChange={commit}/>}
     {dialog?.type==='measure'&&<MeasurementDialog data={d} date={dialog.date} focus={dialog.focus} onClose={close} onChange={commit}/>}
     {undo&&<div className="snack row" role="status">{undo.msg}<button onClick={()=>commit(undo.data)} className="row"><Undo2/>Poništi</button><button className="icon" aria-label="Zatvori obavijest" onClick={()=>setUndo(undefined)}><X/></button></div>}
   </div></LibraryCommit.Provider>

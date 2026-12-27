@@ -9,7 +9,7 @@ import { Modal } from './Modal'
 import { fmt, niceDate, volume, type Data, type Lift, type LiftSet, type Preferences, type Session } from './model'
 import {
   changeEntry, confirmEntry, decimal, draftOf, makeLift, newSet, nextLift, parseDraft, pending,
-  plateLoad, previousSet, remainingSeconds, reorder, replaceLift, skipOpenSets, textNumber, type SetDraft,
+  plateLoad, previousSet, remainingSeconds, reorder, replaceLift, sessionEnd, skipOpenSets, textNumber, type SetDraft,
 } from './workoutLogic'
 import './workout.css'
 
@@ -106,7 +106,12 @@ function SetFields({ lift, draft, step, update }: {
 }
 
 function Finish({ session, onSave }: { session: Session; onSave: (session: Session) => void }) {
-  const [minutes, setMinutes] = useState(() => String(session.minutes ?? Math.max(1, Math.round((Date.now() - session.startedAt) / 60000))))
+  const [estimate] = useState(() => {
+    const now = Date.now(), end = sessionEnd(session, now)
+    const value = Math.max(1, Math.round((end - session.startedAt) / 60000))
+    return { end, idle: end < now, minutes: value > 1440 ? undefined : value }
+  })
+  const [minutes, setMinutes] = useState(() => String(session.minutes ?? estimate.minutes ?? ''))
   const [effort, setEffort] = useState(textNumber(session.effort))
   const [note, setNote] = useState(session.note ?? '')
   const [error, setError] = useState('')
@@ -119,7 +124,8 @@ function Finish({ session, onSave }: { session: Session; onSave: (session: Sessi
       return setError('Trajanje mora biti cijeli broj od 1 do 1.440 minuta.')
     if (rating != null && !(rating >= 1 && rating <= 10))
       return setError('Unesi napor od 1 do 10 ili ostavi prazno.')
-    onSave({ ...session, endedAt: Date.now(), minutes: duration, effort: rating, note: note.trim() || undefined, restUntil: undefined })
+    const endedAt = estimate.idle || !estimate.minutes ? session.startedAt + duration * 60000 : Date.now()
+    onSave({ ...session, endedAt, minutes: duration, effort: rating, note: note.trim() || undefined, restUntil: undefined })
   }
   return <form className="stack" onSubmit={save}>
     <div>
@@ -134,6 +140,8 @@ function Finish({ session, onSave }: { session: Session; onSave: (session: Sessi
       <label className="field">Trajanje (min)<input inputMode="numeric" value={minutes} onChange={e => setMinutes(e.target.value)}/></label>
       <label className="field">Napor (1–10)<input inputMode="decimal" placeholder="Po želji" value={effort} onChange={e => setEffort(e.target.value)}/></label>
     </div>
+    {!estimate.minutes ? <small className="muted">Trening je otvoren dulje od jednog dana. Upiši koliko je trajao.</small> :
+      estimate.idle && <small className="muted">Trajanje je izračunato do zadnje potvrđene serije ({new Date(estimate.end).toLocaleTimeString('hr-HR', { hour: '2-digit', minute: '2-digit' })}).</small>}
     <label className="field">Bilješka<textarea rows={3} value={note} onChange={e => setNote(e.target.value)} placeholder="Po želji"/></label>
     {error && <p role="alert">{error}</p>}
     <button className="btn primary" type="submit"><Check/>Završi trening</button>

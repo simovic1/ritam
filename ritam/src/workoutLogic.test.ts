@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { emptyData, volume, type Exercise } from './model'
-import { blank, newExercise, startSession } from './planLogic'
+import { blank, newExercise, prior, startSession } from './planLogic'
 import {
   changeEntry, confirmEntry, draftOf, makeLift, nextLift, parseDraft, pending, plateLoad, previousSet,
-  remainingSeconds, reorder, replaceLift, skipOpenSets,
+  remainingSeconds, reorder, replaceLift, sessionEnd, skipOpenSets,
 } from './workoutLogic'
 
 const squat: Exercise = { ...newExercise('Čučanj', 'šipka'), kg: 80, rpe: 8, min: 5, max: 8, rest: 90 }
@@ -138,5 +138,24 @@ describe('Dnevnik serija', () => {
     const list = [other, { ...prior, date: '2026-02-24' }, prior, { ...prior, date: '2026-02-19', endedAt: undefined }]
     expect(previousSet(list, active, active.lifts[0], false)?.date).toBe(prior.date)
     expect(previousSet(list, active, active.lifts[0], true)).toBeUndefined()
+  })
+  it('zaboravljeni trening završava sa zadnjom potvrđenom serijom', () => {
+    const open = { ...session(squat), startedAt: 0 }
+    const done = confirmEntry(open, open.lifts[0].entries[0], true, 600000)
+    expect(sessionEnd(done, 1200000)).toBe(1200000)
+    expect(sessionEnd(done, 26 * 3600000)).toBe(600000)
+    expect(sessionEnd(open, 5000000)).toBe(5000000)
+  })
+  it('nalazi zadnji rezultat u nesortiranoj povijesti s više treninga istoga dana', () => {
+    const active = { ...session(squat), startedAt: 900 }
+    const past = { ...session(squat, squat), startedAt: 300, endedAt: 500 }
+    const older = { ...session(squat), startedAt: 100, endedAt: 200 }
+    const future = { ...session(squat), startedAt: 950, endedAt: 990 }
+    const empty = { ...session(squat), startedAt: 600, endedAt: 700 }
+    for (const s of [past, older, future]) s.lifts[0].entries[0].done = true
+    past.lifts[1].entries[0].done = true
+    const sessions = [past, future, active, empty, older]
+    expect(previousSet(sessions, active, active.lifts[0], false)?.entry).toBe(past.lifts[1].entries[0])
+    expect(prior({ ...emptyData(), sessions }, active, active.lifts[0])?.session).toBe(past)
   })
 })

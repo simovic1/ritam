@@ -61,6 +61,7 @@ export interface Session {
   lifts:Lift[]
   current:number // lift index
   restUntil?:number
+  activeAt?:number // last confirmed set, UTC ms
   source?:string
 }
 export interface Measurement {
@@ -97,6 +98,8 @@ export interface Preferences {
   pairs:Record<string,number>
   step:number
   rest:boolean
+  restSignal?:boolean // omitted = on
+  awake?:boolean
   massGoal?:number
   waistGoal?:number
   kcalGoal?:number

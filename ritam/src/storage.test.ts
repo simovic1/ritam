@@ -38,6 +38,34 @@ describe('lokalna pohrana',()=>{
     await b.save('personal',emptyData())
     expect(await a.load('personal')).toEqual(emptyData())
   })
+  it('spaja brze izmjene i sprema zadnje stanje bez ponovne provjere starih zapisa',async()=>{
+    const name=crypto.randomUUID(),store=createStorage(name)
+    await store.save('personal',journal())
+    let data=(await store.load('personal'))!
+    const saves:Promise<void>[]=[]
+    for(let mass=81;mass<=90;mass++){
+      data={...data,measurements:data.measurements.map(m=>m.id==='m2'?{...m,mass}:m)}
+      saves.push(store.save('personal',data))
+    }
+    expect(new Set(saves).size).toBe(1)
+    await Promise.all(saves)
+    expect(await createStorage(name).load('personal')).toEqual(data)
+    const copy=JSON.parse(await store.exportFile('personal',data))
+    expect(Object.keys(copy.clock.fields)).toEqual(['/measurements/m2/mass'])
+  })
+  it('kod djelomične provjere i dalje odbija neispravne i dvostruke zapise',async()=>{
+    const store=createStorage(crypto.randomUUID()),data=journal()
+    await store.save('personal',data)
+    const [m]=data.measurements,[s]=data.sessions
+    for(const bad of [
+      {...data,measurements:[...data.measurements,{...m,id:'m3'}]},
+      {...data,measurements:[...data.measurements,m]},
+      {...data,measurements:[{...m,mass:-1},data.measurements[1]]},
+      {...data,sessions:[s,{...s,id:'s2'}]},
+      {...data,sessions:[{...s,current:4}]},
+    ])await expect(store.save('personal',bad)).rejects.toThrow('nije valjan')
+    expect(await store.load('personal')).toEqual(data)
+  })
   it('ne dira postojeće podatke nakon pogreške pri spremanju',async()=>{
     const store=createStorage(crypto.randomUUID())
     const original=journal()

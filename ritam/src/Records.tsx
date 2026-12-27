@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Check,ChevronDown,Trash2,Pencil,Repeat2 } from 'lucide-react'
 import { fmt,niceDate,iso,uid,volume,type Measurement,type Session,type Data,type Lift,type LiftSet,type Equipment } from './model'
-import { prior,work } from './planLogic'
+import { placePast,prior,work } from './planLogic'
 import {Num} from './Plan'
 import {Modal} from './Modal'
 import {equipment} from './ExercisePicker'
@@ -59,20 +59,21 @@ export function comparison(data:Data,s:Session){
     if(diff)return l.name+' · '+diff+' u odnosu na '+niceDate(prev.session.date)
   }
 }
-export function RecordDialog({data,id,onClose,onChange,onRepeat}:Change&{id:string;onRepeat?:(s:Session)=>void}){
-  const original=data.sessions.find(o=>o.id===id)!
+export function RecordDialog({data,id,draft,onClose,onChange,onRepeat}:Change&{id?:string;draft?:Session;onRepeat?:(s:Session)=>void}){
+  const original=draft??data.sessions.find(o=>o.id===id)!
   const [s,set]=useState(()=>structuredClone(original))
-  const [edit,setEdit]=useState(false)
+  const [edit,setEdit]=useState(!!draft)
   const patch=(p:Partial<Session>)=>set({...s,...p})
   const lift=(l:Lift,p:Partial<Lift>)=>patch({lifts:s.lifts.map(a=>a===l?{...l,...p}:a)})
   const entry=(l:Lift,r:LiftSet,p:Partial<LiftSet>)=>lift(l,{entries:l.entries.map(a=>a===r?{...r,...p}:a)})
   const count=s.lifts.reduce((n,l)=>n+work(l).length,0)
   const text=comparison(data,s)
   const strength=s.plan.kind==='snaga'
-  return <Modal title={edit?'Uredi zapis':'Sažetak treninga'} onClose={onClose}>
+  return <Modal title={draft?'Upiši prošli trening':edit?'Uredi zapis':'Sažetak treninga'} onClose={onClose}>
     <div className="stack">
       <div className="between"><div><h3>{s.plan.name}</h3><span className="muted">{niceDate(s.date)} · {s.variant}</span></div>
         {!edit&&<button className="btn" onClick={()=>setEdit(true)}><Pencil/>Uredi</button>}</div>
+      {draft&&strength&&<p className="muted">Predložene su planirane vrijednosti. Ispravi ih prema odrađenom i isključi serije koje nisi napravio.</p>}
       {edit?<><label className="field">Datum<input type="date" value={s.date} max={iso()} onChange={e=>patch({date:e.target.value})}/></label>
         <div className="fields"><Num label="Trajanje (min)" optional value={s.minutes} max={10080} onValue={n=>patch({minutes:isNaN(n)?undefined:n})}/>
           <Num label="Ukupni napor" optional value={s.effort} min={1} max={10} onValue={n=>patch({effort:n||undefined})}/></div>
@@ -106,10 +107,12 @@ export function RecordDialog({data,id,onClose,onChange,onRepeat}:Change&{id:stri
       </div>)}
       {s.source&&<small className="muted">Izvor · {s.source}</small>}
       {!edit&&onRepeat&&(!strength||count>0)&&<button className="btn" onClick={()=>onRepeat(s)}><Repeat2/>Ponovi trening danas</button>}
-      {edit&&<><button className="btn primary big" disabled={!s.date||s.date>iso()||s.lifts.some(l=>l.entries.some(r=>r.done&&!r.reps))} onClick={()=>{
-        onChange({...data,sessions:data.sessions.map(o=>o===original?s:o)});onClose()
-      }}><Check/>Spremi izmjene</button>
-        <button className="btn danger" onClick={()=>{onChange({...data,sessions:data.sessions.filter(o=>o!==original)},'Trening uklonjen');onClose()}}><Trash2/>Ukloni trening</button></>}
+      {edit&&<><button className="btn primary big" disabled={!s.date||s.date>iso()||s.lifts.some(l=>l.entries.some(r=>r.done&&!r.reps))||(!!draft&&strength&&!count)} onClick={()=>{
+        if(draft)onChange({...data,sessions:[...data.sessions,placePast(data,s)]},'Trening dodan')
+        else onChange({...data,sessions:data.sessions.map(o=>o===original?s:o)})
+        onClose()
+      }}><Check/>{draft?'Spremi trening':'Spremi izmjene'}</button>
+        {!draft&&<button className="btn danger" onClick={()=>{onChange({...data,sessions:data.sessions.filter(o=>o!==original)},'Trening uklonjen');onClose()}}><Trash2/>Ukloni trening</button>}</>}
     </div>
   </Modal>
 }
