@@ -1,0 +1,7 @@
+.rg-search form .btn { flex: 0 0 auto }
+.rg-search article { padding: 8px 0 14px; border-top: 1px solid var(--rule) }
+.rg-search .list-item { padding: 7px 0 }
+.rg-search .list-item:hover { color: var(--blue) }
+.rg-credit { display: block; color: var(--soft); line-height: 1.5 }
+.rg-credit a { color: inherit; text-underline-offset: 3px }
+.rg-credit a:hover { color: var(--text) }

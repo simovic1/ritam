@@ -1,0 +1,7 @@
+# This workspace also contains private documents. Only publish the app.
+/*
+!/.gitignore
+!/.gitattributes
+!/README.md
+!/render.yaml
+!/ritam/

@@ -1,0 +1,38 @@
+.ra-anatomy {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: 100%;
+  align-items: end;
+}
+.ra-pose { margin: 0; min-width: 0; text-align: center }
+.ra-pose > svg { display: block; width: 100%; max-height: 358px; height: auto; margin: auto; overflow: visible }
+.ra-pose figcaption {
+  margin: 5px 0 0;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 550;
+  line-height: 20px;
+  color: var(--soft);
+}
+.ra-pose .ra-over { color: var(--fire); font-weight: 690 }
+.ra-base { fill: #535c68; pointer-events: none }
+.ra-base .ra-tendon { fill: #7e8997 }
+.ra-base .ra-joint { fill: #9da6b1 }
+.ra-region {
+  cursor: pointer;
+  stroke: #484f5b;
+  stroke-width: 1.25;
+  stroke-linejoin: round;
+  touch-action: manipulation;
+}
+.ra-hit { stroke-width: 10px; stroke: transparent; fill: transparent; cursor: pointer; touch-action: manipulation }
+.ra-region[data-active=true] { stroke: #783019 }
+.ra-region :focus { outline: none }
+.ra-region:has(:focus-visible) { stroke: var(--text); stroke-width: 2.8 }
+.ra-region:active { filter: brightness(1.12) }
+.ra-icon { display: block; flex-shrink: 0; fill: light-dark(#7d8793,#aeb6c1); pointer-events: none }
+.ra-icon .ra-mark { fill: var(--orange); stroke: var(--orange); stroke-width: 5; stroke-linejoin: round }
+@media (forced-colors: active) {
+  .ra-region { stroke: CanvasText; fill: Canvas }
+  .ra-region:has(:focus-visible), .ra-region[data-active=true] { stroke: Highlight; fill: Highlight }
+}

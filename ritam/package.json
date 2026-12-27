@@ -1,0 +1,36 @@
+{
+  "name": "ritam",
+  "version": "1.0.0",
+  "description": "Osobni dnevnik treninga",
+  "scripts": {
+    "test": "vitest run",
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build && node pwa.mjs",
+    "preview": "node serve.mjs",
+    "qa": "node qa/browser.mjs",
+    "qa:library": "node qa/library.mjs",
+    "qa:nutrition": "node qa/nutrition.mjs",
+    "qa:mobile": "node qa/mobile.mjs"
+  },
+  "type": "module",
+  "dependencies": {
+    "@fontsource-variable/archivo": "^6.0.1",
+    "idb": "^8.0.4",
+    "lucide-react": "^1.96.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "fake-indexeddb": "^6.2.9",
+    "playwright-core": "^1.66.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  },
+  "private": true
+}

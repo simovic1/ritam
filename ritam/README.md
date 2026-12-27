@@ -1,0 +1,89 @@
+# Ritam
+
+Privatni dnevnik treninga na hrvatskom. Dnevnik, favoriti i vlastite vježbe spremaju se na uređaj u IndexedDB odabranog preglednika. Nema prijave, telemetrije ni sinkronizacije. Katalog od 200 vježbi i anatomska karta dio su aplikacije. Dodatnu internetsku pretragu pokrećeš zasebno.
+
+## Pokretanje na ovom računalu
+
+Dvoklik na **Pokreni Ritam.cmd** otvara [moj dnevnik](http://127.0.0.1:4173/) na Windowsu. Za rad s već izgrađenom aplikacijom potrebni su Node.js, mapa `dist` i datoteka `serve.mjs`. Ako je lokalni poslužitelj već aktivan, dovoljno je otvoriti poveznicu.
+
+- Koristi isti preglednik, njegov isti profil i istu adresu. Drugi port ili naziv računala ima zasebnu pohranu. Izbjegavaj privatni način rada. Prije brisanja podataka preglednika izvezi kopiju.
+- Poslužitelj sluša samo na ovom računalu. Za mobitel koristi objavljenu HTTPS adresu. Konfiguracija za Render i koraci za objavu nalaze se u [glavnim uputama repozitorija](../README.md).
+
+## Pokretanje na mobitelu
+
+1. Na Androidu otvori objavljenu adresu u Chromeu i odaberi **Postavke → Instaliraj Ritam** ako je gumb dostupan. Instalaciju možeš pokrenuti i preko izbornika preglednika. Na iPhoneu u Safariju odaberi **Dijeli → Dodaj na početni zaslon** i uključi otvaranje kao web-aplikacije.
+2. Dok imaš internet, otvori Ritam s ikone. U **Postavke → Ritam na uređaju** pričekaj poruku **Spremno za rad bez mreže**. Kružnom strelicom možeš pokrenuti obnovu datoteka i provjeriti ima li ažuriranja. Odaberi **Primijeni ažuriranje** kad završiš s unosom ili zatvori sve prozore stare verzije i ponovno otvori aplikaciju.
+3. Ako želiš prenijeti dnevnik, na računalu odaberi **Postavke → Izvezi kopiju**, a na mobitelu u osobnom profilu **Postavke → Vrati kopiju**. Povrat zamjenjuje cijeli dnevnik odabranog profila. Redovito radi zasebne kopije čak i ako ti preglednik odobri trajnu pohranu.
+
+## Biblioteka vježbi
+
+Otvori [Vježbe](http://127.0.0.1:4173/#vjezbe) ili [primjer s izmišljenim rezultatima](http://127.0.0.1:4173/?primjer#vjezbe). Istu biblioteku otvara **Dodaj vježbu** u planu, prije početka i tijekom treninga.
+
+- Pretražuj nazive na hrvatskom i engleskom, s dijakritičkim znakovima ili bez njih. Pokušaj s „čučanj”, „cucanj”, „squat” ili „RDL”. Popis možeš suziti prema opremi i vrsti pokreta.
+- Dodirni mišić sprijeda ili straga ili izaberi jednu od 16 skupina iz popisa. Na tipkovnici koristi Tab za prelazak između figura, strelice za odabir područja i Enter za potvrdu. **Uključi pomoćne skupine** dodaje vježbe u kojima odabrani mišić pomaže. Ponovnim dodirom mišića uklanjaš taj filtar.
+- Zvjezdica dodaje vježbu u **Favorite**. **Nedavno** prikazuje vježbe s potvrđenim radnim serijama iz završenih treninga. Vlastitu varijantu spremi preko **Nova vježba** i pronađi je pod **Moje**.
+- U biblioteci odaberi **+** za početak treninga, dodavanje u trening u tijeku ili u postojeći plan. U planu upotrijebi **Zamijeni vježbu ili opremu** za drugu varijantu i pregledaj predložene serije i težinu.
+- Odaberi naziv vježbe za detalje. Nakon prve završene radne serije u završenom treningu pojavit će se zadnji rezultat, a nakon drugog usporedivog treninga i mali graf. **Napredak** otvara cijelu povijest te vježbe. Za serije bez dodatnog opterećenja prati se najveći broj ponavljanja u jednoj radnoj seriji. Serije s dodatnim utezima uspoređuju se odvojeno.
+
+Pretraga kataloga radi lokalno. Ako želiš proširiti katalog, otvori **Pretraži wger** i upiši pojam u zaseban obrazac. Tek kad pritisneš **Traži**, preglednik šalje pojam na wger.de. Podaci iz dnevnika ostaju na uređaju. Prije spremanja provjeri naziv, opremu i mišićne skupine. Uvezena vježba zadržava podatke o izvoru i licenci te je ubuduće dostupna bez mreže.
+
+## Prvi trening
+
+1. Na zaslonu **Danas** odaberi **Započni trening**, zatim **Dodaj vježbu**. Za probu postoji zasebni [Primjer](http://127.0.0.1:4173/?primjer) s izmišljenom poviješću. Gumb **Moj dnevnik** vraća te u osobni profil.
+2. Odaberi vježbu i dodirni je za postavljanje broja serija, težine, ponavljanja i odmora. Odaberi **Kreni**. Za redoviti raspored koristi **Plan → Novo razdoblje → Dodaj trening**.
+3. Potvrdi seriju jednim dodirom. RPE označava doživljeni napor te serije i ostaje prazan dok ga ne upišeš. Naziv treninga otvara popis vježbi i mogućnosti preslagivanja, zamjene ili otkazivanja. Odmor se računa prema vremenu završetka.
+4. Odaberi **Završi trening**, provjeri trajanje i potvrdi. U **Napretku** dodirni točku na grafu i otvori opis ispod nje ili odaberi datum u tablici. Tipke sa strelicama mijenjaju odabranu točku, a Enter otvara zapis.
+5. U **Povijesti** pronađi vježbu po imenu ili odaberi mjesec. **Ponovi trening danas** priprema novi prijedlog prema stvarno odrađenim serijama. RPE, potvrde i datumi starog treninga ostaju u povijesti.
+
+Svaka vježba u biblioteci ima trajni identifikator. Preimenovanje preko **Vježbe → Uredi** čuva graf, a postojeći zapisi zadržavaju izvorni naziv. Stariji zapisi povezuju se prema prepoznatom nazivu i istoj opremi. Za dvije različite sprave iste vrste koristi različite nazive. Za bučice se kilogrami i volumen bilježe po ruci. Procjena 1RM uzima najbolju radnu seriju od 2 do 10 ponavljanja po Epleyju. Za jedno ponavljanje prikazana je stvarna kilaža. Pripremne serije ne ulaze u volumen.
+
+## Prehrana
+
+Otvori [Prehranu](http://127.0.0.1:4173/#prehrana) ili [ogledni dnevnik](http://127.0.0.1:4173/?primjer#prehrana). Na zaslonu **Danas** postoji i prečac **Dodaj obrok** za odabrani datum. U mobilnom prikazu **Prehrana** je na donjoj traci, a **Postavke** su gore desno uz ikonu za promjenu teme.
+
+1. Odaberi vrstu obroka, upiši kalorije i odaberi **Spremi obrok**. Naziv i proteini u gramima su izborni. Proteini mogu imati jednu decimalu. Možeš upisati više obroka iste vrste.
+2. Za ponavljanje odaberi **Dodaj obrok → Ponovi obrok**, odaberi jedan od šest nedavnih unosa i po potrebi izmijeni količine prije spremanja. Dodir spremljenog retka otvara uređivanje i uklanjanje. Nakon brisanja možeš odmah odabrati **Poništi**.
+3. Boje prstena odgovaraju vrstama obroka. Bez cilja prikazuju se udjeli u dnevnom zbroju. Preko **Postavi cilj** možeš zadati vlastiti dnevni cilj kalorija ili proteina. Ako uz dio obroka nedostaju proteini, oznaka ≥ prikazuje koliko je grama zabilježeno.
+4. Kad je dnevni unos kalorija potpun, označi **Svi obroci su uneseni**. Promjena, dodavanje ili uklanjanje obroka ponovno otvara taj dan. U prosjek ulaze samo označeni dani. Prazan dan ostaje bez podatka.
+5. Za pregled drugog dana dodirni stupac grafa ili odaberi datum. U **Povijest → Obroci** možeš potražiti i određeno jelo.
+
+## Kratka provjera prije prve uporabe
+
+Za probu koristi profil **Primjer** s izmišljenim podacima. Provjeri možeš li jednom rukom dodati seriju, nakratko prijeći na obroke, vratiti se u trening i nastaviti s idućom serijom. Zatim provjeri ponašanje nakon zaključavanja zaslona i ponovnog otvaranja bez mreže. Za svaki problem zabilježi na kojem se uređaju dogodio, koji je bio zadnji dodir i što si očekivao vidjeti. Za probu povrata kopije koristi zaseban probni profil preglednika.
+
+## Sigurnosne kopije
+
+U **Postavkama** redovito izvezi JSON kopiju i čuvaj je na privatnom mjestu izvan projekta. Kopija nije šifrirana. U njoj su i mjerenja, obroci, ciljevi, nedovršeni trening, favoriti te tvoje dopune biblioteke. Zaseban izvoz plana prenosi razdoblja, predloške i korištene definicije vježbi. Prije povrata pregledaj promjene i po potrebi spremi postojeću kopiju. Povrat starije kopije bez obroka uklanja trenutačne unose prehrane.
+
+**Uvezi stari dnevnik** prepoznaje zasebne dnevne JSON zapise ili njihov niz. Prikazuje pregled prije potvrde. Podržava datum, naziv treninga, trajanje, bilješke, dnevne mjere te odvojene radne i pripremne serije s oznakom kg i ponavljanjima. Nepoznate strukture treba provjeriti u pregledu uvoza. Nema automatskog učitavanja datoteka iz okolnih mapa.
+
+## Razvoj i provjera
+
+Korišten je Node.js 26.4 i npm 11. Naredbe za razvoj pokreću se iz mape `ritam`.
+
+```powershell
+npm ci
+npm run dev
+npm test
+npm run build
+npm run qa
+npm run qa:library
+npm run qa:nutrition
+npm run qa:mobile
+npm run preview
+```
+
+Razvojna verzija nema servisni radnik. `npm run build` generira aplikaciju, ikone i verzioniranu predmemoriju u `dist`. `npm run preview` pokreće istu lokalnu verziju kao Windows pokretač. `npm run qa` koristi instalirani Chrome, privremene profile, izmišljene podatke i zaseban lokalni poslužitelj na portu 4189. Snimke sprema u `qa/shots`. `npm run qa:library` na portu 4192 provjerava kartu, pretragu, favorite, promjenu naziva, plan, grafove i ponovno otvaranje bez mreže.
+
+`npm run qa:nutrition` na portu 4194 provjerava unos obroka, dnevne zbrojeve, prosjek, ciljeve, uređivanje i poništavanje brisanja, povijest, izvoz i povrat kopije te povratak u trening bez mreže.
+
+`npm run qa:mobile` pokreće zaseban poslužitelj na slobodnom lokalnom portu i privremeni Chrome profil. Provjerava instalacijske uvjete, ikone, ekrane širine 320 do 430 piksela, obnovu predmemorije, promjenu verzije i nastavak rada nakon prekida mreže. Dodatnu simulaciju iPhonea u WebKitu možeš pokrenuti iz PowerShella nakon izgradnje.
+
+```powershell
+node node_modules/playwright-core/cli.js install webkit
+$env:QA_BROWSER = "webkit"
+npm run qa:mobile
+Remove-Item Env:QA_BROWSER
+```
+
+U kasnijoj fazi ostaju opcionalni semafor i savjeti, prošireni tjedni pregled i više uređaja. Pripremljeni su trajni identifikatori, verzija sheme, vremena izmjena i evidencija brisanja.

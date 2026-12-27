@@ -1,0 +1,288 @@
+/* Active sets keep their charcoal finish in both colour schemes. */
+.rt-workout {
+  container: rt-session / inline-size;
+  background: #17181b;
+  color: #f8f8f9;
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  border-radius: var(--curve,20px);
+  align-self: start;
+  --rt-inset: clamp(14px, 5.5cqi, 26px);
+  --rt-orange: var(--orange,#ff622c);
+  font-variant-numeric: tabular-nums;
+}
+.rt-workout button, .rt-step button, .rt-suggest button {
+  color: inherit;
+  background: transparent;
+  border: none;
+  padding: 0;
+  min-height: 44px;
+  min-width: 44px;
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  touch-action: manipulation;
+  gap: 6px;
+  border-radius: 9px;
+  font: inherit;
+  cursor: pointer;
+}
+.rt-workout button:focus-visible, .rt-controls :is(button,input):focus-visible {
+  outline: 3px solid #9dc9ff;
+  outline-offset: -3px;
+}
+.rt-line, .rt-live, .rt-rest span, .rt-clock, .rt-tool {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.rt-line { justify-content: space-between }
+.rt-hero {
+  position: relative;
+  isolation: isolate;
+  padding: clamp(8px,2.4cqi,16px) var(--rt-inset) 0;
+  background: radial-gradient(ellipse at 63% 45%,#35363a,transparent 58%),linear-gradient(165deg,#26272b 0%,#18191d 68%,#17181b);
+}
+.rt-hero::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-image: linear-gradient(90deg,#ffffff0a 1px,transparent 1px),linear-gradient(#ffffff0a 1px,transparent 1px);
+  background-size: 35px 35px;
+  mask-image: radial-gradient(ellipse at 60% 48%,black 2%,transparent 77%);
+}
+.rt-over {
+  min-height: 44px;
+  color: #c5c6cb;
+  font-size: 11px;
+  font-weight: 750;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+}
+.rt-over .rt-list {
+  gap: 9px;
+  text-transform: inherit;
+  font: inherit;
+  justify-content: start;
+  text-align: left;
+  letter-spacing: inherit;
+  min-width: 0;
+}
+.rt-list span { text-overflow: ellipsis; white-space: nowrap; overflow: hidden }
+.rt-list b { letter-spacing: 0; font-size: 12px; font-weight: 550; color: #fff }
+.rt-live {
+  margin-left: auto;
+  flex: none;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  color: #eee;
+}
+.rt-live::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--rt-orange);
+  box-shadow: 0 0 0 4px #ff5b2822;
+}
+.rt-hero h2 {
+  margin: 0;
+  font-size: clamp(29px, 9.2cqi, 41px);
+  letter-spacing: -.04em;
+  line-height: 1.05;
+  font-weight: 730;
+  color: inherit;
+  overflow-wrap: anywhere;
+}
+.rt-bar {
+  margin: -8px calc(-1 * var(--rt-inset)) -2px;
+  position: relative;
+  z-index: -1;
+}
+.rt-bar .rt-barbell { max-width: 468px; margin-inline: auto }
+.rt-plate { animation: rt-slide .2s ease-out }
+.rt-load {
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: center;
+  min-height: 18px;
+  color: var(--soft);
+}
+.rt-workout .rt-load { color: #c5c6cb }
+.rt-load strong { color: var(--text); font-weight: 620 }
+.rt-workout .rt-load strong { color: #f3f4f6 }
+.rt-suggest { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 5px }
+.rt-suggest button { background: var(--fog); color: var(--text); font-weight: 650; padding: 0 9px }
+.rt-workout .rt-suggest button { background: #34251f; color: #ffb799 }
+.rt-clock { justify-content: center; gap: 16px; padding: 36px 0 24px; font-size: clamp(42px, 14cqi, 70px); letter-spacing: -.05em; font-weight: 650 }
+.rt-tool { margin: 25px 0 14px; gap: 16px; font-size: 14px; color: #cbccd1; text-transform: capitalize }
+.rt-tool strong { display: block; color: #fff; font-size: 18px; text-transform: none }
+.rt-clock svg, .rt-tool svg { color: var(--rt-orange) }
+.rt-note, .rt-instructions { white-space: pre-line; overflow-wrap: anywhere; font-size: 13px; line-height: 1.5 }
+.rt-note { color: #d4d5da; margin-top: 10px }
+.rt-instructions { margin: 10px 0; padding: 12px; border-radius: 12px; background: var(--fog) }
+.rt-entry {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px var(--rt-inset) 8px;
+}
+.rt-lines { display: grid; gap: 5px }
+.rt-caption { color: #c5c6ce; font-size: 12px; line-height: 1.35 }
+.rt-caption > :last-child { text-align: right }
+.rt-caption b { color: #fff; font-size: 14px; font-weight: 620; flex: none }
+.rt-sets { display: flex; gap: 5px; margin-bottom: 2px }
+.rt-sets span { height: 5px; border-radius: 4px; background: #424348; flex: 1 }
+.rt-sets .rt-warm { background: #3a4b4d }
+.rt-sets .rt-done { background: var(--rt-orange); animation: rt-fill .2s ease-out }
+.rt-sets .rt-done.rt-warm { background: #6cd1c2 }
+.rt-sets .rt-skipped { background: repeating-linear-gradient(-45deg,#62646b 0 3px,transparent 3px 6px) }
+.rt-form { display: grid; gap: 15px }
+.rt-controls {
+  display: grid;
+  grid-template-columns: minmax(88px,1.18fr) repeat(2,minmax(88px,1fr));
+  gap: 8px;
+  color: #fff;
+}
+.rt-value {
+  text-align: center;
+  min-width: 0;
+  overflow: hidden;
+  border-radius: 13px;
+  background: #292a2e;
+  padding-top: 11px;
+}
+.rt-value label {
+  color: #d0d1d8;
+  font-size: 12px;
+  font-weight: 500;
+  display: block;
+  line-height: 1.35;
+}
+.rt-controls .rt-value input {
+  background: none;
+  border: 0;
+  color: inherit;
+  min-width: 0;
+  width: 100%;
+  min-height: 44px;
+  margin: 0;
+  padding: 0 3px;
+  text-align: center;
+  font: inherit;
+  font-size: clamp(22px,6.8cqi,29px);
+  font-weight: 610;
+  letter-spacing: -.03em;
+  line-height: 1.25;
+  border-radius: 8px;
+}
+.rt-value input::placeholder { color: #b7b8bf }
+.rt-step {
+  display: flex;
+  align-items: center;
+  border-top: 1px solid #ffffff13;
+  margin-top: 2px;
+  position: relative;
+  background: #ffffff03;
+}
+.rt-step button { flex: 1; border-radius: 0 }
+.rt-step::after {
+  content: "";
+  width: 1px;
+  height: 16px;
+  left: 50%;
+  position: absolute;
+  background: #ffffff21;
+}
+.rt-workout .rt-action {
+  gap: 9px;
+  min-height: 51px;
+  padding: 9px 14px;
+  background: var(--rt-orange);
+  color: #171310;
+  font-size: 15px;
+  letter-spacing: -.2px;
+  font-weight: 700;
+  border-radius: 13px;
+  width: 100%;
+  overflow-wrap: anywhere;
+}
+.rt-workout .rt-action:active { transform: scale(.99) }
+.rt-workout .rt-action:disabled { opacity: 1; cursor: default }
+.rt-warn { margin: 0; color: #ffb99b; font-size: 13px }
+.rt-tools, .rt-rest, .rt-latest { color: #d6d7dc; font-size: 13px; font-weight: 550; gap: 6px }
+.rt-tools button { padding: 0 4px }
+.rt-rest, .rt-latest { margin-block: -5px; font-size: 12px }
+.rt-rest span, .rt-latest span { margin-right: auto; font-size: 13px }
+.rt-rest { border-radius: 11px; background: #292a2e; padding: 0 10px; gap: 10px }
+.rt-rest span { color: #ffb79b; font-weight: 650 }
+.rt-rest button, .rt-latest button { padding: 0 3px }
+.rt-latest + .rt-tools { border-top: 1px solid #ffffff1a; margin-top: -6px }
+/* Keep the action under the same thumb position when the last set is saved. */
+.rt-result { display: flex; gap: 26px; align-items: center; min-height: 121px }
+.rt-result span { font-size: 12px; color: #c9cacf }
+.rt-result strong { display: block; color: #fff; font-size: clamp(23px,6.2cqi,29px); font-weight: 620; letter-spacing: -.04em; margin-top: 3px }
+.rt-sr { position: absolute; overflow: hidden; width: 1px; height: 1px; clip-path: inset(100%) }
+.rt-duo { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px }
+.rt-option { display: flex; align-items: center; gap: 5px; border-bottom: 1px solid var(--rule) }
+.rt-option > :first-child { text-align: left; min-width: 0; flex: 1; padding: 11px 6px; overflow-wrap: anywhere }
+.rt-option > [aria-current] { border-left: 3px solid var(--fire); background: var(--fog); border-radius: 6px }
+.rt-option small { margin-top: 3px; display: block; color: var(--soft) }
+.rt-actions { display: flex; gap: 10px; flex-wrap: wrap }
+.rt-actions button { flex: 1 }
+@media (hover: hover) {
+  .rt-workout button:not(.rt-action):hover, .rt-step button:hover { background-color: #ffffff0f }
+  .rt-workout .rt-action:hover { background: #ff7546 }
+  .rt-option > button:first-child:hover { background: var(--fog) }
+}
+@keyframes rt-fill { from { transform: scaleX(.1); transform-origin: left } }
+@keyframes rt-slide { from { transform: translateX(-8px); opacity: .7 } }
+@container rt-session (max-width: 360px) {
+  .rt-entry { padding-top: 14px; gap: 10px }
+  .rt-hero, .rt-entry { --rt-inset: 14px }
+  .rt-form { gap: 12px }
+  .rt-caption, .rt-tools, .rt-value label, .rt-rest, .rt-latest { font-size: 11.5px }
+  .rt-caption b { font-size: 13px }
+  .rt-rest, .rt-latest { gap: 5px }
+  .rt-rest span, .rt-latest span { font-size: 12px }
+  .rt-rest { padding-inline: 5px }
+}
+@container rt-session (max-width: 320px) {
+  .rt-entry { --rt-inset: 11px }
+  .rt-rest svg, .rt-latest svg { display: none }
+  .rt-rest, .rt-tools { gap: 1px }
+  .rt-hero .rt-load { font-size: 11px }
+}
+@media (max-width: 700px) {
+  .rt-hero { padding-top: 6px }
+  /* The shaft continues to the card edge while the plate keeps its aspect ratio. */
+  .rt-bar .rt-barbell { max-width: clamp(235px,75cqi,310px); overflow: visible }
+  .rt-entry { padding-top: 13px; gap: 10px }
+  .rt-form { gap: 12px }
+}
+/* On small screens reserve room for the confirmation button above the dock.
+   The plate calculation stays visible even when the decorative bar is omitted. */
+@media (max-width: 730px) and (max-height: 760px) {
+  .rt-bar .rt-barbell { max-width: clamp(100px,calc((100dvh - var(--safe-top) - var(--safe-bottom) - 560px) * 1.9),65cqi) }
+}
+@media (max-width: 730px) and (max-height: 620px) {
+  .rt-bar { display:none }
+  .rt-load { margin-top:3px; text-align:left }
+  .rt-entry { padding-top:9px; gap:8px }
+  .rt-tool { margin:8px 0 0 }
+  .rt-tool > svg { display:none }
+}
+@media (max-width: 370px) {
+  .rt-controls { gap: 4px; grid-template-columns: repeat(3,minmax(0,1fr)) }
+  .rt-step button { min-width: 0 }
+  .rt-value label { font-size: 11px }
+  .rt-controls .rt-value input { font-size: 22px }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rt-plate, .rt-sets .rt-done { animation: none }
+  .rt-workout .rt-action:active { transform: none }
+}

@@ -1,0 +1,18 @@
+{
+  "id": "./",
+  "name": "Ritam • Dnevnik treninga",
+  "short_name": "Ritam",
+  "description": "Bilježi treninge i obroke, složi svoj plan i prati napredak čak i bez mreže.",
+  "lang": "hr",
+  "categories": ["health", "sports"],
+  "display": "standalone",
+  "start_url": "./",
+  "scope": "./",
+  "theme_color": "#18191c",
+  "background_color": "#18191c",
+  "icons": [
+    { "src": "ritam-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "ritam-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "ritam-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
