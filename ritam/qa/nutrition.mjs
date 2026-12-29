@@ -118,7 +118,7 @@ try{
   assert.equal(await total(),1779)
   await saved()
   await page.setViewportSize({width:1366,height:990})
-  await click('Primjer')
+  await page.goto(host+'?primjer#prehrana')
   await page.locator('.food-total').waitFor()
   assert.notEqual(await total(),1779)
   await click('Moj dnevnik')

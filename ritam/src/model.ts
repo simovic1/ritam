@@ -67,6 +67,7 @@ export interface Session {
 export interface Measurement {
   id:string
   date:string
+  steps?:number
   mass?:number
   waist?:number
   sleep?:number
@@ -122,12 +123,21 @@ export function emptyData():Data {
   }}
 }
 export const uid = () => crypto.randomUUID() as string
-export const fmt = (n:number, decimals=2) => n.toLocaleString('hr-HR',{maximumFractionDigits:decimals})
+const formatters=new Map<number,Intl.NumberFormat>()
+export function fmt(n:number, decimals=2){
+  let formatter=formatters.get(decimals)
+  if(!formatter){
+    formatter=new Intl.NumberFormat('hr-HR',{maximumFractionDigits:decimals})
+    formatters.set(decimals,formatter)
+  }
+  return formatter.format(n)
+}
 export const iso = (d=new Date()) => [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')
 export const at = (date:string) => new Date(date+'T12:00:00')
 export function addDays(date:string,n:number){const d=at(date);d.setDate(d.getDate()+n);return iso(d)}
 export const weekday = (date:string)=>at(date).getDay()||7
 export const monday = (date:string)=>addDays(date,1-weekday(date))
-export const niceDate = (date:string) => at(date).toLocaleDateString('hr-HR',{day:'numeric',month:'short'})
+const shortDate = new Intl.DateTimeFormat('hr-HR',{day:'numeric',month:'short'})
+export const niceDate = (date:string) => shortDate.format(at(date))
 export const exerciseKey = (e:Pick<Exercise,'name'|'equipment'|'catalogId'>)=>libraryId(e)+'|'+e.equipment
 export const volume = (s:Session)=>s.lifts.reduce((sum,lift)=>sum+lift.entries.reduce((v,set)=>v+(set.done&&!set.warmup?set.reps*set.kg:0),0),0)

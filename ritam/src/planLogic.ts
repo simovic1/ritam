@@ -1,5 +1,5 @@
 import {at,uid,weekday,exerciseKey,type Data,type Template,type Exercise,type Equipment,type Period,type Variant,type Session} from './model'
-import {makeLift,plateLoad,previousMatch} from './workoutLogic'
+import {makeLift,previousMatch} from './workoutLogic'
 
 export const blank = (name='Trening A'):Template=>({id:uid(),label:'A',kind:'snaga',name,days:[],exercises:[]})
 export function newExercise(name:string,equipment:Equipment):Exercise {
@@ -56,27 +56,6 @@ export function prior(data:Data,s:Pick<Session,'id'|'date'|'startedAt'>,e:Exerci
     l.equipment===e.equipment&&exerciseKey(l)===key&&l.entries.some(set=>set.done&&!set.warmup)))
 }
 export function work(l:Session['lifts'][number]){return l.entries.filter(r=>r.done&&!r.warmup)}
-
-// Offer the last working weight, or one step more once every planned set
-// reached the top of its rep range. The plan itself never changes.
-export function suggestLoad(data:Data,date:string,e:Exercise){
-  const found=prior(data,{id:'',date,startedAt:Infinity},e)
-  if(!found)return
-  const {bar,pairs,step}=data.settings
-  const sets=work(found.match),last=sets.at(-1)!.kg
-  if(!(last>0))return
-  const raise=sets.length>=e.sets&&sets.every(s=>s.kg>=last&&s.reps>=e.max)
-  let kg=raise?Number((last+(e.equipment==='bučice'?step/2:step)).toFixed(3)):last
-  if(e.equipment==='šipka'){
-    const load=plateLoad(kg,bar,pairs)
-    if(!load.plates){
-      const nearest=raise?load.upper??load.lower:load.lower
-      if(nearest===undefined)return
-      kg=nearest
-    }
-  }
-  return {kg,raised:kg>last,date:found.session.date,sets}
-}
 
 // A past workout is entered as a finished record. Planned work sets start as
 // done for quick correction, warm-ups and effort need the user's own answer.

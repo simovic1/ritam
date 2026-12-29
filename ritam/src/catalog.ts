@@ -74,17 +74,27 @@ const searchVariants=new Map(Object.entries({
   sipkom:'sipka',bucicama:'bucice',sprave:'sprava'
 }))
 const wholeWord=new Set(['bb','db','kb','dl','lat','rdl','ohp'])
-export function rank(item:LibraryItem,query:string){
+const searchIndex=new WeakMap<LibraryItem,{fields:string[];match:string}>()
+export function rankQuery(query:string){
   const raw=normalize(query)
-  if(!raw)return 0
-  const q=raw.split(' ').map(word=>searchVariants.get(word)??word).join(' ')
-  const fields=[item.name,item.en,...item.aliases].map(normalize)
-  if(fields.includes(raw)||fields.includes(q))return 4
-  const match=' '+searchTerms(item)+' '
-  if(!q.split(' ').every(word=>wholeWord.has(word)?match.includes(' '+word+' '):match.includes(word)))return -1
-  if(fields.some(t=>t.startsWith(q)))return 3
-  return fields.some(s=>s.includes(q))?2:1
+  if(!raw)return ()=>0
+  const words=raw.split(' ').map(word=>searchVariants.get(word)??word)
+  const q=words.join(' ')
+  const tokens=words.map(word=>wholeWord.has(word)?' '+word+' ':word)
+  return (item:LibraryItem)=>{
+    let indexed=searchIndex.get(item)
+    if(!indexed){
+      indexed={fields:[item.name,item.en,...item.aliases].map(normalize),match:' '+searchTerms(item)+' '}
+      searchIndex.set(item,indexed)
+    }
+    const {fields,match}=indexed
+    if(fields.includes(raw)||fields.includes(q))return 4
+    if(!tokens.every(token=>match.includes(token)))return -1
+    if(fields.some(t=>t.startsWith(q)))return 3
+    return fields.some(s=>s.includes(q))?2:1
+  }
 }
+export const rank=(item:LibraryItem,query:string)=>rankQuery(query)(item)
 export function relatedItems(data:Data){
   const map=new Map(localItems)
   data.library.forEach(i=>map.set(i.id,i))

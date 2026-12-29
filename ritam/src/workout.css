@@ -286,3 +286,5 @@
   .rt-plate, .rt-sets .rt-done { animation: none }
   .rt-workout .rt-action:active { transform: none }
 }
+.rt-workout .rt-warm-button{display:flex;align-items:center;justify-content:center;gap:6px;min-height:42px;width:100%;border-radius:11px;color:#ffab76;background:#ff893912;font-weight:650;font-size:13px}
+.rt-workout .rt-warm-button:hover{background:#ff893927}

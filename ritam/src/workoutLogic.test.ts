@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { emptyData, volume, type Exercise } from './model'
 import { blank, newExercise, prior, startSession } from './planLogic'
 import {
-  changeEntry, confirmEntry, draftOf, makeLift, nextLift, parseDraft, pending, plateLoad, previousSet,
+  addWarmup, changeEntry, confirmEntry, draftOf, makeLift, nextLift, parseDraft, pending, plateLoad, prepareLift, previousSet,
   remainingSeconds, reorder, replaceLift, sessionEnd, skipOpenSets,
 } from './workoutLogic'
 
@@ -102,6 +102,58 @@ describe('Dnevnik serija', () => {
     expect(confirmEntry(s, entry, false).restUntil).toBeUndefined()
     const final = session({ ...squat, sets: 1 })
     expect(confirmEntry(final, final.lifts[0].entries[0], true).restUntil).toBeUndefined()
+  })
+  it('preslikava kilograme i ponavljanja iste radne serije, nikad status ili RPE',()=>{
+    const data=emptyData(),active=session(squat)
+    const past={...session({...squat,warmup:1}),date:'2026-02-18',endedAt:850}
+    past.lifts[0].entries.forEach((s,i)=>Object.assign(s,{kg:[20,75,80,85][i],reps:7-i,done:true,rpe:9}))
+    data.sessions=[past]
+    const lift=prepareLift(data,active,active.lifts[0])
+    expect(lift.entries.map(e=>[e.kg,e.reps])).toEqual([[75,6],[80,5],[85,4]])
+    expect(lift.entries.every(e=>!e.done&&e.rpe==null)).toBe(true)
+    const confirmed=confirmEntry({...active,lifts:[lift]},{...lift.entries[0],kg:100},false)
+    expect(confirmed.lifts[0].entries[1].kg).toBe(80)
+    expect(previousSet(data.sessions,active,lift,false,1)?.entry.kg).toBe(80)
+    expect(previousSet(data.sessions,active,lift,false,3)).toBeUndefined()
+    expect(prepareLift(data,active,active.lifts[0],true)).toEqual(active.lifts[0])
+    const heavier={...active.plan,exercises:[{...squat,kg:90}]}
+    expect(prepareLift(data,active,active.lifts[0],false,heavier)).toEqual(active.lifts[0])
+    const offered=prepareLift(data,active,active.lifts[0],false,undefined,[{kg:77.5,reps:5},{kg:72.5,reps:5}])
+    expect(offered.entries.map(e=>e.kg)).toEqual([77.5,72.5,72.5])
+  })
+  it('ne pomiče preskočene serije i ne prepisuje ručno uređen unos',()=>{
+    const data=emptyData(),active=session(squat)
+    const past={...session(squat),date:'2026-02-18',endedAt:850}
+    past.lifts[0].entries.forEach((s,i)=>Object.assign(s,{kg:100+i*5,done:i!==1,skipped:i===1}))
+    data.sessions=[past]
+    const [lift]=active.lifts
+    Object.assign(lift.entries[0],{touched:true,kg:92.5})
+    expect(prepareLift(data,active,lift).entries.map(e=>e.kg)).toEqual([92.5,80,110])
+    expect(previousSet(data.sessions,active,lift,false,1)).toBeUndefined()
+  })
+  it('dodaje zagrijavanja ispred radnih serija i koristi postavljenu masu šipke',()=>{
+    const active=session(squat)
+    const lift=addWarmup(addWarmup(active.lifts[0],15),15)
+    expect(lift.warmup).toBe(2)
+    expect(lift.entries.map(e=>e.kg)).toEqual([15,15,80,80,80])
+    expect(lift.entries.slice(2)).toEqual(active.lifts[0].entries)
+    expect(volume(confirmEntry({...active,lifts:[lift]},lift.entries[0],false))).toBe(0)
+    expect(active.lifts[0].warmup).toBe(0)
+  })
+  it('prenosi prošlo zagrijavanje ispod radne kilaže i skraćuje odmor nakon njega',()=>{
+    const data=emptyData(),e={...squat,warmup:2},active=session(e)
+    const past={...session(e),date:'2026-02-18',endedAt:850}
+    past.lifts[0].entries.forEach((s,i)=>Object.assign(s,{kg:[40,60,80,80,80][i],reps:[8,4,5,5,5][i],done:true}))
+    data.sessions=[past]
+    const lift=prepareLift(data,active,active.lifts[0])
+    expect(lift.entries.slice(0,2).map(r=>[r.kg,r.reps,r.done])).toEqual([[40,8,false],[60,4,false]])
+    const light={...e,kg:50},easy=session(light)
+    expect(prepareLift(data,easy,easy.lifts[0],true).entries.slice(0,2).map(r=>r.kg)).toEqual([40,20])
+    const plain=session(squat)
+    expect(addWarmup(plain.lifts[0],20,past.lifts[0].entries[1]).entries[0]).toMatchObject({kg:60,reps:4,done:false})
+    const s={...active,lifts:[lift]}
+    expect(confirmEntry(s,lift.entries[0],true,0).restUntil).toBe(60000)
+    expect(confirmEntry(s,lift.entries[2],true,0).restUntil).toBe(90000)
   })
   it('uređivanje i poništavanje izravno mijenjaju volumen', () => {
     const s = session(squat)

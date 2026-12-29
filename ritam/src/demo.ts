@@ -36,6 +36,7 @@ export function example(today:string){
     if((walk.days.includes(weekday(date))&&![-80,-59,-45,-38,-10].includes(i))||[-86,-81,-69,-57,-43,-32,-23,-9].includes(i))add(walk)
     if(i<0&&(i%8!==0||i%7===-5)){
       data.measurements.push({id:uid(),date,
+        steps:Math.round(8400+2300*Math.sin(i*1.6)+1200*Math.cos(i*.9)),
         mass:i%8!==0?+(82.4-.047*i+Math.cos(i*.37)*.35+Math.sin(i*1.72)*.43).toFixed(1):undefined,
         waist:i%7===-5?+(88.3-.052*i+Math.sin(i*.27)*.42).toFixed(1):undefined})
     }

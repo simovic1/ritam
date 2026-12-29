@@ -1,10 +1,10 @@
-import {createContext,useContext,useMemo,useRef,useState} from 'react'
+import {createContext,memo,useContext,useMemo,useRef,useState} from 'react'
 import {ArrowRight,ChartNoAxesCombined,ChevronDown,Clock3,Dumbbell,Globe,Info,ScanLine,Pencil,Play,Plus,Search,SlidersHorizontal,Star,Trophy,X} from 'lucide-react'
 import {equipment,itemKey,localItems,movements,muscles,toggleFavorite,updateItem,type LibraryItem,type Movement,type Muscle} from './catalog'
 import {asExercise,filterRows,initialFilters,libraryRows,usageCount,type ExerciseRow,type Filters,type Scope} from './libraryLogic'
 import {fmt,niceDate,type Data,type Equipment,type Exercise,type Template} from './model'
 import {blank} from './planLogic'
-import {makeLift} from './workoutLogic'
+import {makeLift,prepareLift} from './workoutLogic'
 import {Anatomy,MuscleIcon} from './Anatomy'
 import {Modal} from './Modal'
 import {Credit,LibraryForm} from './LibraryForm'
@@ -33,7 +33,7 @@ function Load({row}:{row:ExerciseRow}){
   const {kg,reps}=row.last.set
   return <>{kg?fmt(kg)+' kg × '+reps:reps+' pon.'}{row.item.equipment==='bučice'?' po ruci':''}</>
 }
-function Sparkline({row,large=false}:{row:ExerciseRow;large?:boolean}){
+const Sparkline=memo(function Sparkline({row,large=false}:{row:ExerciseRow;large?:boolean}){
   const weighted=row.history.some(h=>h.maxKg>0)
   const series=row.history.filter(h=>!weighted||h.maxKg>0)
   const values=series.map(h=>weighted?h.maxKg:h.maxReps)
@@ -50,7 +50,7 @@ function Sparkline({row,large=false}:{row:ExerciseRow;large?:boolean}){
     <path d={path+' V'+height+' H4 Z'} fill="currentColor" opacity=".09"/>
     <path d={path} fill="none" stroke="currentColor" strokeWidth={large?2.5:1.75} strokeLinecap="round" strokeLinejoin="round"/>
   </svg>
-}
+})
 function UseExercise({data,exercise,onClose,onStart,onActive}:Props&{exercise:Exercise;onClose:()=>void}){
   const save=useContext(LibraryCommit)
   const active=data.sessions.find(s=>!s.endedAt)
@@ -59,7 +59,7 @@ function UseExercise({data,exercise,onClose,onStart,onActive}:Props&{exercise:Ex
     <p className="muted">{[exercise.equipment,exercise.muscle].filter(Boolean).join(' · ')}</p>
     {!active&&<button className="btn primary big" onClick={()=>{onClose();onStart?.({...blank('Slobodni trening'),exercises:[exercise]})}}><Play/>Započni trening</button>}
     {active?.plan.kind==='snaga'&&<button className="btn primary big" onClick={()=>{
-      const updated={...active,lifts:[...active.lifts,makeLift(exercise)],current:active.lifts.length}
+      const updated={...active,lifts:[...active.lifts,prepareLift(data,active,makeLift(exercise))],current:active.lifts.length}
       save({...data,sessions:data.sessions.map(s=>s===active?updated:s)})
       onClose();onActive?.()
     }}><Plus/>Dodaj u trening u tijeku</button>}

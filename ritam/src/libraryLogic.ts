@@ -1,5 +1,5 @@
 import {estimate,working} from './analytics'
-import {libraryId,localItems,normalize,rank,relatedItems,type LibraryItem,type Movement,type Muscle} from './catalog'
+import {libraryId,localItems,normalize,rankQuery,relatedItems,type LibraryItem,type Movement,type Muscle} from './catalog'
 import {iso,uid,type Data,type Equipment,type Exercise,type LiftSet,type Session} from './model'
 import {newExercise,periodAt} from './planLogic'
 
@@ -37,8 +37,7 @@ export function libraryRows(data:Data,today=iso()):ExerciseRow[]{
     for(const lift of session.lifts){
       const row=rows.get(libraryId(lift))
       if(!row||row.item.equipment!==lift.equipment)continue
-      const {entries,...definition}=lift
-      for(const set of entries){
+      for(const set of lift.entries){
         if(!working(set))continue
         let entry=row.last
         if(!entry||entry.session!==session){
@@ -50,8 +49,16 @@ export function libraryRows(data:Data,today=iso()):ExerciseRow[]{
         entry.best=Math.max(entry.best,estimate(set.kg,set.reps)??0)
         entry.maxKg=Math.max(entry.maxKg,set.kg)
         entry.maxReps=Math.max(entry.maxReps,set.reps)
-        row.defaults={...definition,kg:set.kg}
       }
+    }
+  }
+  for(const row of rows.values()){
+    const last=row.last
+    if(!last)continue
+    const source=last.session.lifts.findLast(l=>l.entries.includes(last.set))
+    if(source){
+      const {entries,...definition}=source
+      row.defaults={...definition,kg:last.set.kg}
     }
   }
   for(const t of periodAt(data,today)?.templates??[])for(const e of t.exercises){
@@ -64,17 +71,18 @@ export function libraryRows(data:Data,today=iso()):ExerciseRow[]{
 export function asExercise(row:ExerciseRow,bar:number):Exercise{
   const {item,defaults}=row
   const base=defaults??newExercise(item.name,item.equipment)
-  return {...base,id:uid(),catalogId:item.id,name:item.name,equipment:item.equipment,muscle:item.muscle??base.muscle,
+  return {...base,sets:Math.min(50,base.sets),warmup:Math.min(20,base.warmup),id:uid(),catalogId:item.id,name:item.name,equipment:item.equipment,muscle:item.muscle??base.muscle,
     kg:!defaults&&item.equipment==='šipka'?bar:base.kg}
 }
 export function filterRows(rows:ExerciseRow[],f:Filters){
+  const scoreOf=rankQuery(f.search)
   return rows.flatMap(row=>{
     const i=row.item
     if(f.scope==='Favoriti'&&!row.favorite||f.scope==='Nedavno'&&!row.last||
        f.scope==='Moje'&&localItems.has(i.id)||
        f.equipment&&i.equipment!==f.equipment||f.movement&&i.movement!==f.movement||
        f.muscle&&i.muscle!==f.muscle&&!(f.secondary&&i.secondary.includes(f.muscle)))return []
-    const score=rank(i,f.search)
+    const score=scoreOf(i)
     return score===-1?[]:[{row,score}]
   }).sort((a,b)=>{
     if(a.score!==b.score)return b.score-a.score

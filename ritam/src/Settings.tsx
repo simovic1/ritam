@@ -98,7 +98,7 @@ export function Settings({data,onChange,profile,app,saving}:Props){
     setNotice('Uvoz je potvrđen.')
   }
   const p=pending?.preview
-  const feedback=<>{error&&<p role="alert" className="pref-error">{error}</p>}{notice&&<p className="muted" role="status">{notice}</p>}</>
+  const feedback=<>{error&&<p role="alert" className="pref-error">{error}</p>}{notice&&!saving&&<p className="muted" role="status">{notice}</p>}</>
   return <div className="pref-grid">
     <div className="stack">
       <AppSetup app={app} busy={busy||saving}/>

@@ -29,16 +29,30 @@ Pretraga kataloga radi lokalno. Ako želiš proširiti katalog, otvori **Pretra�
 
 ## Prvi trening
 
-1. Na zaslonu **Danas** odaberi **Započni trening**, zatim **Dodaj vježbu**. Za probu postoji zasebni [Primjer](http://127.0.0.1:4173/?primjer) s izmišljenom poviješću. Gumb **Moj dnevnik** vraća te u osobni profil.
+1. Na zaslonu **Danas** odaberi **Započni trening**, zatim **Dodaj vježbu**. Za probu postoji zasebni [Primjer](http://127.0.0.1:4173/?primjer) s izmišljenom poviješću. Otvaraš ga dodavanjem `?primjer` na kraj adrese. Gumb **Moj dnevnik** vraća te u osobni profil.
 2. Odaberi vježbu i dodirni je za postavljanje broja serija, težine, ponavljanja i odmora. Odaberi **Kreni**. Za redoviti raspored koristi **Plan → Novo razdoblje → Dodaj trening**.
 3. Potvrdi seriju jednim dodirom. RPE označava doživljeni napor te serije i ostaje prazan dok ga ne upišeš. Naziv treninga otvara popis vježbi i mogućnosti preslagivanja, zamjene ili otkazivanja. Odmor se računa prema vremenu završetka.
 4. Odaberi **Završi trening**, provjeri trajanje i potvrdi. U **Napretku** dodirni točku na grafu i otvori opis ispod nje ili odaberi datum u tablici. Tipke sa strelicama mijenjaju odabranu točku, a Enter otvara zapis.
-5. Ako je zadnji put odrađena drukčija kilaža od planirane, prozor za početak nudi **Prijedlog kilaže**. Korak više predlaže tek kad sve planirane serije dosegnu gornju granicu ponavljanja. Primjenjuje se samo na dodir i ne mijenja plan.
+5. Kad sve planirane serije dosegnu gornju granicu ponavljanja, prozor za početak nudi **Prijedlog kilaže** s korakom više za svaku seriju. Kod treninga koji još nisi radio može ponuditi i zadnju kilažu iste vježbe iz drugog treninga. Primjenjuje se samo na dodir i ne mijenja plan.
 6. Za trening koji si zaboravio upisati odaberi prošli datum i **Dodaj prošli trening**. Ispravi predložene serije i odaberi **Spremi trening**. Štoperica se pritom ne pokreće.
 7. U **Postavke → Oprema i odmor** možeš isključiti zvuk i vibraciju za kraj odmora ili zadržati zaslon upaljenim tijekom treninga. Signal radi dok je Ritam otvoren na zaslonu.
 8. U **Povijesti** pronađi vježbu po imenu ili odaberi mjesec. **Ponovi trening danas** priprema novi prijedlog prema stvarno odrađenim serijama. RPE, potvrde i datumi starog treninga ostaju u povijesti.
 
 Svaka vježba u biblioteci ima trajni identifikator. Preimenovanje preko **Vježbe → Uredi** čuva graf, a postojeći zapisi zadržavaju izvorni naziv. Stariji zapisi povezuju se prema prepoznatom nazivu i istoj opremi. Za dvije različite sprave iste vrste koristi različite nazive. Za bučice se kilogrami i volumen bilježe po ruci. Procjena 1RM uzima najbolju radnu seriju od 2 do 10 ponavljanja po Epleyju. Za jedno ponavljanje prikazana je stvarna kilaža. Pripremne serije ne ulaze u volumen.
+
+## Prijedlozi serija i zagrijavanje
+
+Kad ponovno pokreneš istu vježbu s istom opremom, Ritam predlaže kilograme i ponavljanja iz odgovarajuće radne serije posljednjeg završenog treninga. Ako si prošli put odradio 80 × 8, 75 × 7 i 70 × 6, svaka serija dobiva svoj prijedlog. Potvrda prve s drugom kilažom čuva prijedlog za drugu. Preskočena serija ostaje na svom rednom mjestu. RPE upisuješ svaki put iznova.
+
+Prije početka vidiš što će se prenijeti. Prijenos ostaje i nakon kopiranja razdoblja ako trening zadrži naziv. Ako promijeniš samo raspon ponavljanja, ostaje zadnja kilaža. Ručno odabrana kilaža prije treninga, prihvaćeni prijedlog povećanja i nova kilaža u planu imaju prednost. Kad nema odgovarajućeg rezultata, ostaje plan ili prijedlog iz prethodne serije u ovom treningu. Ranije spremljeni treninzi u tijeku zadržavaju svoje podatke.
+
+U detaljima vježbe u planu upiši broj serija u **Zagrijavanje**. Tijekom treninga koristi **Dodaj zagrijavanje** prije prve potvrđene radne serije te vježbe. Prenose se kilogrami i ponavljanja zadnjeg zagrijavanja iste vježbe ako su ispod radne kilaže. Bez takvog zapisa početna vrijednost za šipku odgovara njezinoj masi iz Postavki. Odmor nakon zagrijavanja traje najviše 60 sekundi. Kilograme i ponavljanja možeš promijeniti. U izborniku **Serije** možeš ukloniti nepotvrđeno zagrijavanje. Zagrijavanja imaju zasebne redne brojeve i ne ulaze u radni volumen ili rekorde.
+
+## Dnevni koraci
+
+Na stranici **Danas** u kartici **Koraci** dodirni **Upiši korake** ili jedan od sedam dana na grafu. Možeš ih unijeti zajedno s drugim mjerenjima. Za 12 tisuća koraka prihvaćeni su zapisi 12000 i 12.000. Unos je ručan. Prazan dan ostaje izvan prosjeka, a upisana nula ulazi u izračun.
+
+**Napredak** prikazuje zadnjih sedam dana do danas. Na stranici **Danas** odaberi stariji datum za pregled prethodnog razdoblja. U **Povijesti** traži „koraci” ili odaberi **Mjerenja**. Koraci su uključeni u JSON kopiju. Starije kopije možeš otvoriti u novoj verziji. Prije uvoza nove kopije na drugi uređaj prvo ažuriraj Ritam na njemu.
 
 ## Prehrana
 
@@ -62,6 +76,8 @@ U **Postavkama** redovito izvezi JSON kopiju i čuvaj je na privatnom mjestu izv
 
 ## Razvoj i provjera
 
+[Rezultati testiranja performansi i prijedlozi dorada](PERFORMANSE.md)
+
 Korišten je Node.js 26.4 i npm 11. Naredbe za razvoj pokreću se iz mape `ritam`.
 
 ```powershell
@@ -82,7 +98,7 @@ Razvojna verzija nema servisni radnik. `npm run build` generira aplikaciju, ikon
 
 `npm run qa:nutrition` na portu 4194 provjerava unos obroka, dnevne zbrojeve, prosjek, ciljeve, uređivanje i poništavanje brisanja, povijest, izvoz i povrat kopije te povratak u trening bez mreže.
 
-`npm run qa:training` na portu 4198 provjerava naknadni unos, prijedlog kilaže, signal odmora i zaboravljeni trening. `npm run qa:perf` na portu 4196 mjeri brzinu s tri godine izmišljenih podataka.
+`npm run qa:training` na portu 4198 provjerava naknadni unos, prijedloge po seriji, zagrijavanje, korake, signal odmora i zaboravljeni trening. `npm run qa:perf` na portu 4196 mjeri brzinu s tri godine izmišljenih podataka. Varijable `QA_DAYS`, `QA_RUNS` i `QA_CPU` određuju broj dana, broj ponavljanja i faktor usporavanja procesora u Chromeu.
 
 `npm run qa:mobile` pokreće zaseban poslužitelj na slobodnom lokalnom portu i privremeni Chrome profil. Provjerava instalacijske uvjete, ikone, ekrane širine 320 do 430 piksela, obnovu predmemorije, promjenu verzije i nastavak rada nakon prekida mreže. Dodatnu simulaciju iPhonea u WebKitu možeš pokrenuti iz PowerShella nakon izgradnje.
 

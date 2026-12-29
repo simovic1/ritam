@@ -1,5 +1,5 @@
 import { exerciseKey, uid } from './model'
-import type { Exercise, Lift, LiftSet, Session } from './model'
+import type { Data, Exercise, Lift, LiftSet, Session, Template } from './model'
 
 export interface Load {
   plates: number[] | null
@@ -64,6 +64,19 @@ export function makeLift(e: Exercise): Lift {
   }
 }
 
+const warmupFor = (previous: LiftSet | undefined, lift: Lift) => {
+  const first = lift.entries.find(e => !e.warmup)
+  // A lighter day can start below an old warm-up. Never warm up above the work.
+  if (previous?.done && previous.reps > 0 && (previous.kg === 0 || !first || previous.kg < first.kg))
+    return { kg: previous.kg, reps: previous.reps }
+}
+
+export function addWarmup(lift:Lift,bar:number,previous?:LiftSet):Lift {
+  const warm=lift.entries.filter(e=>e.warmup)
+  const entry={...newSet(lift,true),kg:lift.equipment==='šipka'?bar:0,...warmupFor(previous,lift)}
+  return {...lift,warmup:warm.length+1,entries:[...warm,entry,...lift.entries.filter(e=>!e.warmup)]}
+}
+
 export const pending = (entry: LiftSet) => !entry.done && !entry.skipped
 
 export function changeEntry(session: Session, entry: LiftSet): Session {
@@ -85,7 +98,8 @@ export function confirmEntry(session: Session, entry: LiftSet, rest: boolean, no
     updated = changeEntry(updated, { ...next, kg: entry.kg, reps: entry.reps })
   }
   const more = updated.lifts.some(l => l.entries.some(pending))
-  return { ...updated, activeAt: now, restUntil: rest && more && lift.rest > 0 ? now + lift.rest * 1000 : undefined }
+  const seconds = entry.warmup ? Math.min(60, lift.rest) : lift.rest
+  return { ...updated, activeAt: now, restUntil: rest && more && seconds > 0 ? now + seconds * 1000 : undefined }
 }
 
 // A workout left open overnight ended with its last confirmed set, not now.
@@ -144,17 +158,98 @@ export function previousMatch<T>(sessions: Session[], current: Pick<Session, 'id
   return best
 }
 
-export function previousSet(sessions: Session[], session: Session, lift: Lift, warmup: boolean) {
+type Moment = Pick<Session, 'id' | 'date' | 'startedAt'>
+function previousLift(sessions: Session[], session: Moment, lift: Exercise, warmup: boolean) {
   const key = exerciseKey(lift)
-  const result = previousMatch(sessions, session, s => {
+  return previousMatch(sessions, session, s => {
     for (let i = s.lifts.length - 1; i >= 0; i--) {
       const candidate = s.lifts[i]
       if (candidate.equipment !== lift.equipment || exerciseKey(candidate) !== key) continue
-      const last = candidate.entries.findLast(entry => entry.done && entry.warmup === warmup)
-      if (last) return last
+      if (candidate.entries.some(entry => entry.done && entry.warmup === warmup)) return candidate
     }
   })
-  if (result) return { date: result.session.date, entry: result.match }
+}
+
+// Keep skipped slots in the numbering. A skipped second set never means
+// that the third set should be offered in its place.
+export function previousSet(sessions: Session[], session: Session, lift: Lift, warmup: boolean, index?:number) {
+  const previous = previousLift(sessions,session,lift,warmup)
+  if(!previous)return
+  const sets=previous.match.entries.filter(e=>e.warmup===warmup)
+  const entry=index==null?sets.findLast(e=>e.done):sets[index]
+  if(entry?.done)return {date:previous.session.date,entry}
+}
+
+export interface Target { kg: number; reps: number }
+
+// Copying a period creates new ids, while its workouts keep their names.
+const sameWorkout = (a: Template, b: Template) => a.id === b.id ||
+  a.name.trim().toLocaleLowerCase('hr') === b.name.trim().toLocaleLowerCase('hr')
+
+// Decide what to copy from the last comparable workout and what to only offer.
+// A new weight in the plan always wins. Without a plan the last result is used.
+export function proposeLift(data: Data, current: Moment, lift: Exercise, plan?: Template) {
+  const key = exerciseKey(lift)
+  const definition = (t?: Template) => t?.exercises.find(e => exerciseKey(e) === key)
+  const planned = definition(plan)
+  let source = plan && previousLift(data.sessions.filter(s => sameWorkout(s.plan, plan)), current, lift, false)
+  const before = definition(source?.session.plan)
+  let carry = !planned
+  if (source && before && planned) {
+    if (before.kg !== planned.kg) return
+    carry = true
+  } else {
+    source = previousLift(data.sessions, current, lift, false)
+    const old = definition(source?.session.plan)
+    if (planned && old) carry = old.kg === planned.kg && old.min === planned.min && old.max === planned.max
+  }
+  if (!source) return
+  const { match, session } = source
+  const entries = match.entries.filter(e => !e.warmup)
+  const previous = entries.filter(e => e.done)
+  const sameRange = match.min === lift.min && match.max === lift.max
+  const target = ({ kg, reps }: LiftSet): Target =>
+    ({ kg, reps: sameRange || (reps >= lift.min && reps <= lift.max) ? reps : lift.min })
+  const carried = carry ? entries.map(e => e.done && e.reps > 0 && e.reps <= 9999 && e.kg <= 9999 ? target(e) : undefined) : undefined
+
+  const { bar, pairs, step } = data.settings
+  const heavier = (kg: number) => {
+    const next = Number((kg + (lift.equipment === 'bučice' ? step / 2 : step)).toFixed(3))
+    if (lift.equipment !== 'šipka') return next
+    const load = plateLoad(next, bar, pairs)
+    return load.plates ? next : load.upper ?? kg
+  }
+  let offer: Target[] | undefined
+  // Raise every set separately, so a planned drop between sets is kept.
+  if (previous.length >= lift.sets && previous.every(e => e.kg > 0 && e.reps >= lift.max))
+    offer = previous.map(e => ({ kg: heavier(e.kg), reps: lift.min }))
+  const raised = !!offer?.some((o, i) => o.kg > previous[i].kg)
+  if (!raised) offer = carry ? undefined : previous.map(target)
+  if (!offer?.slice(0, lift.sets).some((o, i) => o.kg > (carried?.[i]?.kg ?? lift.kg))) offer = undefined
+  return { date: session.date, previous, carried, offer, raised: raised && !!offer }
+}
+
+// Seed each working set once. The existing touched flag prevents confirmation
+// of the preceding set from replacing a specific proposal or manual edit.
+export function prepareLift(data:Data,session:Session,lift:Lift,keepPlan=false,plan?:Template,offer?:Target[]):Lift {
+  const targets=offer??(keepPlan?undefined:proposeLift(data,session,lift,plan)?.carried)
+  let index=0
+  const ready={...lift,entries:lift.entries.map(entry=>{
+    if(entry.warmup)return entry
+    const target=targets?.[index]??(offer?offer.at(-1):undefined)
+    index++
+    return !target||entry.touched||!pending(entry)?entry:{...entry,...target,touched:true}
+  })}
+  if(!lift.entries.some(e=>e.warmup))return ready
+  const warm=previousLift(data.sessions,session,lift,true)?.match.entries.filter(e=>e.warmup)??[]
+  let warmIndex=0
+  return {...ready,entries:ready.entries.map(entry=>{
+    if(!entry.warmup)return entry
+    const previous=warmupFor(warm[warmIndex++],ready)
+    if(entry.touched||!pending(entry))return entry
+    if(previous)return {...entry,...previous,touched:true}
+    return lift.equipment==='šipka'&&entry.kg===0?{...entry,kg:data.settings.bar}:entry
+  })}
 }
 
 export function remainingSeconds(until: number, now: number) {

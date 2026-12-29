@@ -1,9 +1,10 @@
-import { useRef,useState } from 'react'
+import { useMemo,useRef,useState } from 'react'
 import { ArrowDown,ArrowUp,ArrowLeftRight,CalendarPlus,Check,ChevronDown,Copy,Play,Plus,Trash2 } from 'lucide-react'
 import { fmt,niceDate,uid,addDays,iso,monday,weekday,type Exercise,type Template,type Data,type Period,type Kind,type Variant,type Session } from './model'
-import { blank,copyPeriod,editCount,periodAt,startSession,suggestLoad,variantExercises,type Slot } from './planLogic'
+import { blank,copyPeriod,editCount,periodAt,startSession,variantExercises,type Slot } from './planLogic'
 import { ExercisePicker } from './ExercisePicker'
 import { Modal } from './Modal'
+import { prepareLift,proposeLift,type Target } from './workoutLogic'
 
 type AppData={data:Data;onChange:(d:Data)=>void}
 export const days=['Pon','Uto','Sri','Čet','Pet','Sub','Ned']
@@ -41,7 +42,7 @@ function ExerciseEditor({e,patch,replace,remove,move,first,last,simple=false}:{e
         <Num label={e.equipment==='bučice'?'kg po ruci':'Kilaža (kg)'} value={e.kg} onValue={kg=>patch({kg})}/>
         <Num label="Ciljni RPE" value={e.rpe} optional min={1} max={10} onValue={rpe=>patch({rpe:rpe||undefined})}/>
         <Num label="Odmor (s)" value={e.rest} integer max={3600} onValue={rest=>patch({rest})}/>
-        <Num label="Pripremne" value={e.warmup} integer max={20} onValue={warmup=>patch({warmup})}/>
+        <Num label="Zagrijavanje" value={e.warmup} integer max={20} onValue={warmup=>patch({warmup})}/>
         {!simple&&<>
           <Num label="Skraćeni" optional value={e.short} integer max={e.sets} onValue={short=>patch({short:isNaN(short)?undefined:short})}/>
           <Num label="10 min" optional value={e.quick} integer max={e.sets} onValue={quick=>patch({quick:isNaN(quick)?undefined:quick})}/>
@@ -84,24 +85,29 @@ function ExerciseList({data,items,update,simple=false}:{data:Data;items:Exercise
   </div>
 }
 
-function LoadSuggestions({data,date,items,update}:{data:Data;date:string;items:Exercise[];update:(items:Exercise[])=>void}){
-  const offers=items.flatMap(e=>{
-    const offer=suggestLoad(data,date,e)
-    return offer&&offer.kg!==e.kg?[{e,...offer}]:[]
-  })
-  if(!offers.length)return null
-  const apply=(ids:string[])=>update(items.map(e=>{
-    const offer=offers.find(o=>o.e.id===e.id&&ids.includes(e.id))
-    return offer?{...e,kg:offer.kg}:e
-  }))
-  return <section className="inset stack" aria-label="Prijedlog kilaže">
-    <div className="between"><b>Prijedlog kilaže</b>
-      {offers.length>1&&<button className="btn" onClick={()=>apply(offers.map(o=>o.e.id))}>Primijeni sve</button>}</div>
-    {offers.map(({e,kg,raised,date,sets})=><div className="between" key={e.id}>
-      <span>{e.name}<br/><small className="muted">{niceDate(date)} · {fmt(sets.at(-1)!.kg)} kg × {sets.map(s=>s.reps).join(', ')}{raised?' · gornja granica dosegnuta':''}</small></span>
-      <button className="btn" style={{flex:'none',whiteSpace:'nowrap'}} aria-label={'Primijeni '+fmt(kg)+' kg · '+e.name} onClick={()=>apply([e.id])}>{fmt(kg)} kg</button>
-    </div>)}
-  </section>
+type Proposal=NonNullable<ReturnType<typeof proposeLift>>&{e:Exercise}
+const targetText=(t:Target)=>(t.kg?fmt(t.kg)+' × ':'')+t.reps+(t.kg?'':' pon.')
+function Proposals({rows,apply}:{rows:Proposal[];apply:(rows:Proposal[])=>void}){
+  const offers=rows.filter(r=>r.offer),carried=rows.filter(r=>r.carried?.slice(0,r.e.sets).some(Boolean))
+  return <>
+    {offers.length>0&&<section className="inset stack" aria-label="Prijedlog kilaže">
+      <div className="between"><b>Prijedlog kilaže</b>
+        {offers.length>1&&<button className="btn" onClick={()=>apply(offers)}>Primijeni sve</button>}</div>
+      {offers.map(row=>{
+        const {e,previous,raised,date}=row
+        const label=[...new Set(row.offer!.slice(0,e.sets).map(o=>fmt(o.kg)))].join(' / ')+' kg'
+        return <div className="between" key={e.id}>
+          <span>{e.name}<br/><small className="muted">{niceDate(date)} · {previous.map(targetText).join(', ')}{raised?' · gornja granica dosegnuta':''}</small></span>
+          <button className="btn" style={{flex:'none',maxWidth:'50%'}} aria-label={'Primijeni '+label+' · '+e.name} onClick={()=>apply([row])}>{label}</button>
+        </div>
+      })}
+    </section>}
+    {carried.length>0&&<section className="inset stack" aria-label="Iz prošlog treninga">
+      <b>Iz prošlog treninga</b>
+      {carried.map(({e,carried})=><div key={e.id}>{e.name}<br/>
+        <small className="muted">{Array.from({length:e.sets},(_,i)=>carried?.[i]?targetText(carried[i]):'po planu').join(', ')}</small></div>)}
+    </section>}
+  </>
 }
 export function Start({data,date,slot,onClose,onStart,initial,past=false}:{past?:boolean;data:Data;date:string;slot?:Slot;onClose:()=>void;onStart:(s:Session)=>void;initial?:Template}){
   const available=periodAt(data,date)?.templates??[]
@@ -110,8 +116,36 @@ export function Start({data,date,slot,onClose,onStart,initial,past=false}:{past?
   const [items,setItems]=useState(()=>variantExercises(original,'Cijeli'))
   const [custom,setCustom]=useState(!slot&&(!initial||!data.periods.some(p=>p.templates.some(t=>t.id===initial.id))))
   const strength=original.kind==='snaga'
-  function change(t:Template,v:Variant){choose(t);setVariant(v);setItems(variantExercises(t,v))}
+  // A manual weight stays as entered. An accepted offer keeps a target per set.
+  const [choices,setChoices]=useState<Record<string,Target[]|'manual'>>({})
+  function change(t:Template,v:Variant){setChoices({});choose(t);setVariant(v);setItems(variantExercises(t,v))}
+  function update(next:Exercise[]){
+    const changed=next.filter(e=>{
+      const old=items.find(i=>i.id===e.id)
+      return old&&(e.kg!==old.kg||(!!choices[e.id]&&(e.min!==old.min||e.max!==old.max)))
+    })
+    if(changed.length)setChoices({...choices,...Object.fromEntries(changed.map(e=>[e.id,'manual' as const]))})
+    setItems(next)
+  }
+  function accept(rows:Proposal[]){
+    const offers=new Map(rows.map(r=>[r.e.id,r.offer!]))
+    setChoices({...choices,...Object.fromEntries(offers)})
+    setItems(items.map(e=>({...e,kg:offers.get(e.id)?.[0].kg??e.kg})))
+  }
+  const proposals=useMemo(()=>past||!strength?[]:items.flatMap(e=>{
+    const found=choices[e.id]?undefined:proposeLift(data,{id:'',date,startedAt:Infinity},e,custom?undefined:original)
+    return found?[{...found,e}]:[]
+  }),[data,date,items,choices,custom,original,past,strength])
   const snapshot=custom?{...original,exercises:strength?items:[],name:original.name.trim()||'Slobodni trening'}:original
+  const excessive=strength&&items.some(e=>e.sets>50||e.warmup>20)
+  function begin(){
+    const session=startSession(snapshot,items,date,variant,slot?.key)
+    if(!past)session.lifts=session.lifts.map((lift,i)=>{
+      const choice=choices[items[i].id]
+      return prepareLift(data,session,lift,choice==='manual',custom?undefined:original,Array.isArray(choice)?choice:undefined)
+    })
+    onStart(session)
+  }
   return <Modal title={past?'Upiši prošli trening':'Započni trening'} onClose={onClose}><div className="stack">
     <span className="muted">{new Date(date+'T12:00:00').toLocaleDateString('hr',{weekday:'long',day:'numeric',month:'long'})}</span>
     {!slot&&available.length>0&&<label className="field">Iz plana<select value={custom?'':original.id} onChange={e=>{
@@ -125,10 +159,11 @@ export function Start({data,date,slot,onClose,onStart,initial,past=false}:{past?
     {original.before&&<p>{original.before}</p>}
     {original.instructions&&<p className="muted">{original.instructions}</p>}
     {strength&&<><small className="muted">{items.length?'Dodirni vježbu za promjenu serija i opterećenja. Izmjene vrijede samo za ovaj trening.':'Odaberi vježbe za ovaj trening.'}</small>
-      <LoadSuggestions data={data} date={date} items={items} update={setItems}/>
-      <ExerciseList simple data={data} items={items} update={setItems} key={original.id+variant}/>
+      <Proposals rows={proposals} apply={accept}/>
+      <ExerciseList simple data={data} items={items} update={update} key={original.id+variant}/>
+      {excessive&&<p role="alert" className="error">Provjeri broj serija. Po vježbi možeš zadati do 50 radnih serija i 20 za zagrijavanje.</p>}
     </>}
-    <button className="btn primary big" disabled={strength&&(!items.length||items.some(e=>!e.name.trim()))} onClick={()=>onStart(startSession(snapshot,items,date,variant,slot?.key))}>{past?<><Check/>Upiši rezultate</>:<><Play/>Kreni</>}</button>
+    <button className="btn primary big" disabled={excessive||strength&&(!items.length||items.some(e=>!e.name.trim()))} onClick={begin}>{past?<><Check/>Upiši rezultate</>:<><Play/>Kreni</>}</button>
   </div></Modal>
 }
 

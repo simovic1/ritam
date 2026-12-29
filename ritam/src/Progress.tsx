@@ -12,15 +12,16 @@ import {
   waistTrend, working, type Metric, type Mode, type Point, type Range, type Sample
 } from './analytics'
 import { Modal } from './Modal'
+import { StepChart } from './StepChart'
 import { totals } from './nutrition'
-import { libraryId, rank, relatedItems } from './catalog'
+import { libraryId, rankQuery, relatedItems } from './catalog'
 import './progress.css'
 
 interface CommonProps {
   data: Data
   today: string
   onRecord: (id: string) => void
-  onMeasure: (date: string, field?: 'mass' | 'waist') => void
+  onMeasure: (date: string, field?: 'mass' | 'waist' | 'steps') => void
 }
 interface ProgressProps extends CommonProps {
   compact?: boolean
@@ -224,23 +225,34 @@ function explanation(metric: Metric, mode: Mode) {
 }
 
 export function Progress({compact, data, today, exercise, fromLibrary, onRecord, onMeasure}: ProgressProps) {
-  const history = useMemo(() => completed(data.sessions, today), [data.sessions, today])
+  // Editing a live set replaces the sessions array, but leaves every completed
+  // workout intact. Keep the chart and its calculations stable in that case.
+  const cachedHistory=useRef<Session[]>([])
+  const history = useMemo(() => {
+    const next=completed(data.sessions,today)
+    const old=cachedHistory.current
+    return old.length===next.length&&next.every((s,i)=>s===old[i])?old:next
+  }, [data.sessions, today])
+  useLayoutEffect(()=>{cachedHistory.current=history},[history])
+  const preferred=useMemo(()=>exercise&&({name:exercise.name,equipment:exercise.equipment,catalogId:exercise.catalogId}),
+    [exercise?.name,exercise?.equipment,exercise?.catalogId])
   const exercises = useMemo(() => {
-    const choices = new Map<string, Exercise>()
+    type Label=Pick<Exercise,'name'|'equipment'|'catalogId'>
+    const choices = new Map<string, Label>()
     const labels = new Map(data.library.map(i=>[i.id,i.name]))
-    const add = (e: Exercise) => {
+    const add = (e: Label) => {
       const key=exerciseKey(e)
       if (choices.has(key)) return
       const catalogId=libraryId(e), name=labels.get(catalogId)
       choices.set(key, name ? {...e, name, catalogId} : e)
     }
-    if (exercise) add(exercise)
+    if (preferred) add(preferred)
     for (const s of history.slice().reverse()) s.lifts.filter(l => l.entries.some(working)).forEach(add)
     for (const p of data.periods.slice().sort((a, b) => b.start.localeCompare(a.start)))
       for (const t of p.templates) t.exercises.forEach(add)
     for (const s of history) s.lifts.forEach(add)
     return choices
-  }, [data.periods, data.library, exercise, history])
+  }, [data.periods, data.library, preferred, history])
   const [picked, choose] = useState(fromLibrary??'')
   const choice = exercises.get(picked) ?? exercises.values().next().value
   const key = choice ? exerciseKey(choice) : ''
@@ -423,6 +435,7 @@ export function Progress({compact, data, today, exercise, fromLibrary, onRecord,
         </>}
       </div>}
     </section>
+    {!compact&&<StepChart rows={data.measurements} today={today} end={today} onEdit={onMeasure}/>}
     {history.length > 0 && (compact ?
       <CompactCalendar history={history} today={today} openDay={openDay} onAll={(sessions,span) => setModal({title: 'Zadnjih '+span+' dana', sessions})} /> :
       <YearCalendar history={history} today={today} periods={data.periods} openDay={openDay} openMonth={openMonth} />)}
@@ -613,6 +626,7 @@ function WorkoutRow({session: s, record, matchesLift}: {session: Session, record
 
 function summary(m: Measurement) {
   return [
+    m.steps != null && 'Koraci ' + fmt(m.steps,0),
     m.mass != null && 'Masa ' + fmt(m.mass) + ' kg',
     m.waist != null && 'Struk ' + fmt(m.waist) + ' cm',
     m.sleep != null && 'San ' + fmt(m.sleep) + ' h',
@@ -659,7 +673,8 @@ function searchRow(item: ArchiveRow) {
     const names = item.food.meals.map(m => m.kind + ' ' + (m.name ?? '')).join(' · ')
     return {text: simple([date, 'Prehrana Obroci', totals(item.food).kcal, 'kcal', names].join(' '))}
   }
-  return {text: simple(date + ' Jutarnji unos ' + summary(item.measurement))}
+  return {text: simple(date + ' Dnevni unos Jutarnji unos ' + summary(item.measurement) +
+    (item.measurement.steps!=null?' koraka '+item.measurement.steps:''))}
 }
 
 export function History({data, today, onRecord, onMeasure,onFood}: CommonProps&{onFood?:(date:string)=>void}) {
@@ -690,9 +705,11 @@ export function History({data, today, onRecord, onMeasure,onFood}: CommonProps&{
   const index = useMemo(() => searching ? scoped.map(searchRow) : [], [searching, scoped])
   const includeLifts = searching && (filter === 'all' || filter === 'workouts')
   const catalog = useMemo(() => includeLifts ? [...relatedItems(data).values()] : [], [includeLifts, data])
-  const aliases = useMemo(() => /[a-z0-9]/.test(query)
-    ? new Set(catalog.filter(i => rank(i, query) >= 0).map(i => i.id))
-    : new Set<string>(), [query, catalog])
+  const aliases = useMemo(() => {
+    if(!/[a-z0-9]/.test(query)) return new Set<string>()
+    const rank=rankQuery(query)
+    return new Set(catalog.filter(i=>rank(i)>=0).map(i=>i.id))
+  }, [query, catalog])
   const matchesLift = (e: Exercise) => simple(e.name+' '+e.equipment).includes(query) || aliases.has(libraryId(e))
   const results = useMemo(() => !query ? scoped : scoped.filter((_, i) =>
     index[i].text.includes(query) || index[i].lifts?.some(l => l.name.includes(query) || aliases.has(l.id))
@@ -728,7 +745,7 @@ export function History({data, today, onRecord, onMeasure,onFood}: CommonProps&{
           'food' in item ? <FoodRow food={item.food} onFood={onFood} query={query}/> :
           <button className="rp-log" onClick={() => onMeasure(item.date)}>
             <span className="rp-icon rp-body"><Ruler size={20}/></span>
-            <span className="rp-main"><b>Jutarnji unos</b><span>{summary(item.measurement)}</span></span>
+            <span className="rp-main"><b>Dnevni unos</b><span>{summary(item.measurement)}</span></span>
             <time dateTime={item.date}>{stamp(item.date)}</time><ChevronRight size={17} />
           </button>}
       </div>

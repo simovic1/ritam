@@ -1,9 +1,9 @@
 import { createRoot } from 'react-dom/client'
-import { useState,useEffect,useRef } from 'react'
+import { useState,useEffect,useRef,useCallback } from 'react'
 import '@fontsource-variable/archivo/wght.css'
 import '@fontsource-variable/archivo/wght-italic.css'
 import './base.css'
-import { Activity,CalendarDays,ChartNoAxesCombined,Check,ChevronLeft,ChevronRight,ClipboardList,CloudOff,Dumbbell,FlaskConical,History as HistoryIcon,Moon,Plus,Scale,Settings2,Sun,X,ArrowRight,CalendarClock,Play,Timer,CalendarCheck2,Undo2 } from 'lucide-react'
+import { Activity,CalendarDays,ChartNoAxesCombined,Check,ChevronLeft,ChevronRight,ClipboardList,CloudOff,Dumbbell,History as HistoryIcon,Moon,Plus,Scale,Settings2,Sun,X,ArrowRight,CalendarClock,Play,Timer,CalendarCheck2,Undo2 } from 'lucide-react'
 import { load,save,watch,StaleDataError } from './storage'
 import { iso,at,addDays,monday,niceDate,emptyData,fmt,volume,type Profile,type Data,type Session,type Template } from './model'
 import { example,sampleMeals } from './demo'
@@ -23,13 +23,15 @@ import { useAwake,useRestSignal } from './useWorkoutDevice'
 import { offlineLabel } from './AppSetup'
 import { MealShortcut,Nutrition } from './NutritionPage'
 import { MealEditor,type MealRequest } from './MealEditor'
+import { StepChart } from './StepChart'
 import './shell.css'
 
 const pages=['Danas','Napredak','Povijest','Plan','Vježbe','Prehrana','Postavke'] as const
 const icons=[Dumbbell,ChartNoAxesCombined,HistoryIcon,ClipboardList,BookOpen,Utensils,Settings2]
 type Page=typeof pages[number]
-const hashFor=(page:Page)=>page==='Vježbe'?'#vjezbe':page==='Prehrana'?'#prehrana':page==='Postavke'?'#postavke':''
-type Dialog={type:'record';id:string}|{type:'past';session:Session}|{type:'measure';date:string;focus?:'mass'|'waist'}|{type:'start';date:string;slot?:Slot;initial?:Template}|{type:'move';slot:Slot}|({type:'meal'}&MealRequest)
+const hashes:Record<Page,string>={Danas:'',Napredak:'#napredak',Povijest:'#povijest',Plan:'#plan',Vježbe:'#vjezbe',Prehrana:'#prehrana',Postavke:'#postavke'}
+const hashFor=(page:Page)=>hashes[page]
+type Dialog={type:'record';id:string}|{type:'past';session:Session}|{type:'measure';date:string;focus?:'mass'|'waist'|'steps'}|{type:'start';date:string;slot?:Slot;initial?:Template}|{type:'move';slot:Slot}|({type:'meal'}&MealRequest)
 const profile:Profile=new URLSearchParams(location.search).has('primjer')?'demo':'personal'
 function Brand(){
   return <div className="brand"><svg viewBox="0 0 42 32" width="36" height="28" aria-hidden="true"><path fill="currentColor" d="M1 30 11 2h8L9 30zm11 0L22 2h8L20 30zm11 0L33 2h8L31 30z"/></svg>RITAM</div>
@@ -56,6 +58,7 @@ function App(){
   const [today,setToday]=useState(iso)
   const [date,setDate]=useState(iso)
   const [dialog,open]=useState<Dialog>()
+  const measure=useCallback((day:string,focus?:'mass'|'waist'|'steps')=>open({type:'measure',date:day,focus}),[])
   const [expanded,expand]=useState(false)
   const [undo,setUndo]=useState<{data:Data;msg:string}>()
   const [dark,setDark]=useState(()=>matchMedia('(prefers-color-scheme: dark)').matches)
@@ -115,13 +118,15 @@ function App(){
   const d=data
   const demo=profile==='demo'
   const here=page==='Danas'
-  const week=Array.from({length:7},(_,i)=>addDays(monday(date),i))
+  const firstDay=monday(date)
+  const week=here?Array.from({length:7},(_,i)=>addDays(firstDay,i)):[]
   const weekPlan=week.flatMap(day=>slots(d,day))
-  const weekDone=d.sessions.filter(s=>s.endedAt&&week.includes(s.date)).length
-  const daySessions=d.sessions.filter(s=>s.date===date&&s.endedAt).sort((a,b)=>a.startedAt-b.startedAt)
+  const weekSessions=here?d.sessions.filter(s=>s.endedAt&&week.includes(s.date)):[]
+  const weekDone=weekSessions.length
+  const daySessions=weekSessions.filter(s=>s.date===date).sort((a,b)=>a.startedAt-b.startedAt)
   const last=daySessions.at(-1)
   const session=active?.date===date?active:undefined
-  const schedule=slots(d,date).filter(slot=>!slot.session)
+  const schedule=weekPlan.filter(slot=>slot.date===date&&!slot.session)
   const slot=schedule.find(item=>!item.skipped)
   const planned=slot?.template
   const move=(slot:Slot)=>open({type:'move',slot})
@@ -130,13 +135,14 @@ function App(){
   const meal=(request:MealRequest)=>open({type:'meal',...request})
   const chooseMealDay=(day:string)=>setMealDate(day===today?undefined:day)
   const showFood=(day:string)=>{navigate('Prehrana');chooseMealDay(day)}
-  const measure=(day:string,focus?:'mass'|'waist')=>open({type:'measure',date:day,focus})
-  const current=d.measurements.find(m=>m.date===date)
-  const latest=(field:'mass'|'waist')=>d.measurements.filter(m=>m.date<=date&&m[field]!=null).sort((a,b)=>b.date.localeCompare(a.date))[0]
+  const current=here?d.measurements.find(m=>m.date===date):undefined
+  const latest=(field:'mass'|'waist')=>d.measurements.reduce<typeof current>((best,m)=>
+    m.date<=date&&m[field]!=null&&(!best||m.date>best.date)?m:best,undefined)
   const exercise=session?.lifts[session.current]??planned?.exercises[0]??last?.lifts[0]
   const loggedKg=!planned&&last?.lifts[0]?.entries.findLast(e=>e.done&&!e.warmup)?.kg
   const kg=typeof loggedKg==='number'?loggedKg:exercise?.kg
-  const bar=exercise?.equipment==='šipka'&&kg!=null?plateLoad(kg,d.settings.bar,d.settings.pairs).plates:[25,20,1.25]
+  const bar=here&&!session&&exercise?.equipment==='šipka'&&kg!=null?plateLoad(kg,d.settings.bar,d.settings.pairs).plates:[25,20,1.25]
+  const comparisonText=last&&!slot&&!session?comparison(d,last):undefined
   const kind=planned?.kind??last?.plan.kind
   const homeTitle=planned?.name??last?.plan.name??(periodAt(d,date)?'Dan odmora':d.sessions.length?'Novi trening':'Prvi trening')
   const start=(slot?:Slot,initial?:Template)=>{
@@ -147,7 +153,6 @@ function App(){
   const isFuture=date>today
   const chartProps={data:d,today,onRecord:record,onMeasure:measure}
   const when=at(date).toLocaleDateString('hr-HR',{weekday:'long',day:'numeric',month:'long',year:date.slice(0,4)!==today.slice(0,4)?'numeric':undefined})
-  const dest=(demo?'./':'./?primjer')+hashFor(page)
   return <LibraryCommit.Provider value={commit}><div className="shell">
     <aside className="side">
       <Brand/>
@@ -160,8 +165,8 @@ function App(){
       <header className="top between">
         <div className="head-title row"><Brand/><h1>{page}</h1>{here&&<span className="date-caption">{when}</span>}</div>
         <div className="row tools">
-          {demo&&<span className="demo-badge">Primjer</span>}
-          <button className="profile" disabled={saving||!!fault} onClick={()=>location.assign(dest)}>{demo?<ArrowRight/>:<FlaskConical/>}{demo?'Moj dnevnik':'Primjer'}</button>
+          {demo&&<><span className="demo-badge">Primjer</span>
+            <button className="profile" disabled={saving||!!fault} onClick={()=>location.assign('./'+hashFor(page))}><ArrowRight/>Moj dnevnik</button></>}
           <button className="icon" aria-label={isDark?'Svijetla tema':'Tamna tema'} onClick={()=>commit({...d,settings:{...d.settings,theme:isDark?'light':'dark'}})}>{isDark?<Sun/>:<Moon/>}</button>
           <button className="icon mobile-settings" aria-label="Postavke" aria-current={page==='Postavke'?'page':undefined} onClick={()=>navigate('Postavke')}><Settings2/></button>
         </div>
@@ -188,7 +193,7 @@ function App(){
           </div>
           <div className="week date-strip">
             {week.map((day,i)=>{
-              const complete=d.sessions.some(s=>s.date===day&&s.endedAt)
+              const complete=weekSessions.some(s=>s.date===day)
               const planned=weekPlan.filter(o=>o.date===day)
               const state=active?.date===day?'U tijeku':complete?'Završeno':planned.some(o=>!o.skipped)?'Planirano':planned.length?'Preskočeno':periodAt(d,day)?'Odmor':'Bez zapisa'
               return <button key={day} aria-label={days[i]+' '+niceDate(day)+' · '+state} aria-pressed={day===date} onClick={()=>jumpDate(day)} className={day===today?'is-today':''}>
@@ -207,7 +212,7 @@ function App(){
               <div className="intro-art">{kind&&kind!=='snaga'?<Activity className="intro-symbol"/>:exercise&&exercise.equipment!=='šipka'?<Dumbbell className="intro-symbol"/>:<Barbell plates={bar??[]}/>}</div>
               {planned?<p>{planned.kind==='snaga'?(planned.exercises.map(e=>e.name).join(' · ')||'Odaberi vježbe prije početka.'):planned.kind}</p>:
                 last?<><div className="between"><b>{last.minutes!=null?fmt(last.minutes)+' min':niceDate(last.date)}</b>{last.lifts.length>0&&<b>{fmt(volume(last))} kg · volumen</b>}</div>
-                  {comparison(d,last)&&<p>{comparison(d,last)}</p>}</>:
+                  {comparisonText&&<p>{comparisonText}</p>}</>:
                   <p>{!d.periods.length&&!d.sessions.length?'Odaberi vježbe i upiši prvu seriju. Trening možeš složiti i u Planu.':'Unesi mjerenje ili zabilježi dodatnu aktivnost.'}</p>}
               {last&&!slot?<button className="btn primary big" onClick={()=>record(last.id)}>Pogledaj sažetak<ArrowRight/></button>:isFuture?
                 <button className="btn primary big" onClick={()=>navigate('Plan')}><CalendarDays/>Otvori plan</button>:
@@ -227,7 +232,7 @@ function App(){
         {!isFuture&&<MealShortcut data={d} date={date} onMeal={meal} onOpen={()=>showFood(date)}/>}
         <section className="card quick">
           <div className="between wrap">
-            <div><h2>Jutarnji unos</h2>{current?.mass&&current.sleep!=null&&current.pulse&&<small className="muted">{fmt(current.mass)} kg · {fmt(current.sleep)} h sna · {current.pulse} otk./min</small>}</div>
+            <div><h2>Dnevni unos</h2>{current?.mass&&current.sleep!=null&&current.pulse&&<small className="muted">{fmt(current.mass)} kg · {fmt(current.sleep)} h sna · {current.pulse} otk./min</small>}</div>
             <button className="btn" disabled={isFuture} onClick={()=>measure(date)}><Scale/>{current?'Uredi mjerenja':'Upiši mjerenja'}</button>
           </div>
           <div className="quick-stats">
@@ -237,6 +242,7 @@ function App(){
             <button onClick={()=>navigate('Povijest')}><span>Treninzi</span><b>{weekDone}{weekPlan.length?' / '+weekPlan.length:''}</b><small>Ovaj tjedan</small></button>
           </div>
         </section>
+        {!isFuture&&<StepChart rows={d.measurements} end={date} today={today} onEdit={measure}/>}
       </>}
       {page==='Plan'&&<Plan data={d} onChange={commit} onStart={t=>start(slots(d,today).find(s=>s.template.id===t.id&&!s.skipped&&!s.session),t)}/>}
       {page==='Postavke'&&<Settings data={d} onChange={commit} profile={profile} app={app} saving={saving||!!fault||stale}/>}

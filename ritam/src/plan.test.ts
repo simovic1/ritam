@@ -1,6 +1,7 @@
 import {describe,it,expect} from 'vitest'
 import {emptyData,uid,addDays,monday} from './model'
-import {blank,copyPeriod,editCount,newExercise,slots,moveSlot,pastSession,periodAt,placePast,startSession,suggestLoad,variantExercises,repeatTemplate} from './planLogic'
+import {blank,copyPeriod,editCount,newExercise,slots,moveSlot,pastSession,periodAt,placePast,startSession,variantExercises,repeatTemplate} from './planLogic'
+import {proposeLift} from './workoutLogic'
 
 function sample(){
   const data=emptyData()
@@ -62,26 +63,52 @@ describe('Plan',()=>{
     expect(slots({...moved,periods:[next]},'2026-03-27')).toEqual([])
     expect(slots(moved,'2026-03-27')).toEqual(scheduled)
   })
-  it('predlaže zadnju kilažu, a korak više tek kad sve serije dosegnu gornju granicu',()=>{
+  it('nudi povećanje po seriji tek kad sve dosegnu gornju granicu i nikad manje od plana',()=>{
     const e={...newExercise('Čučanj','šipka'),kg:20,sets:2,min:5,max:8}
-    const after=(reps:number[],kg=60,x=e)=>{
-      const data=emptyData(),s=startSession({...blank(),exercises:[x]},[x],'2026-03-01','Cijeli')
+    const template={...blank('Noge'),exercises:[e]}
+    const now={id:'',date:'2026-03-05',startedAt:Infinity}
+    const after=(sets:[number,number][],x=e)=>{
+      const data=emptyData(),s=startSession({...template,exercises:[x]},[x],'2026-03-01','Cijeli')
       s.endedAt=s.startedAt+1
-      s.lifts[0].entries=reps.map((n,i)=>({id:String(i),kg,reps:n,done:true,warmup:false}))
+      s.lifts[0].entries=sets.map(([kg,reps],i)=>({id:String(i),kg,reps,done:true,warmup:false}))
       data.sessions=[s]
       return data
     }
-    expect(suggestLoad(emptyData(),'2026-03-05',e)).toBeUndefined()
-    expect(suggestLoad(after([8,7]),'2026-03-05',e)).toMatchObject({kg:60,raised:false})
-    expect(suggestLoad(after([8,8]),'2026-03-05',e)).toMatchObject({kg:62.5,raised:true})
-    expect(suggestLoad(after([8]),'2026-03-05',e)).toMatchObject({kg:60,raised:false})
-    expect(suggestLoad(after([8,8]),'2026-02-20',e)).toBeUndefined()
-    const coarse=after([8,8]);coarse.settings.pairs={20:2,5:1}
-    expect(suggestLoad(coarse,'2026-03-05',e)).toMatchObject({kg:70,raised:true})
+    const propose=(data:ReturnType<typeof after>,x=e,plan=template)=>proposeLift(data,now,x,{...plan,exercises:[x]})
+    expect(propose(emptyData())).toBeUndefined()
+    const drop=propose(after([[80,8],[75,7]]))
+    expect(drop?.carried).toEqual([{kg:80,reps:8},{kg:75,reps:7}])
+    expect(drop?.offer).toBeUndefined()
+    expect(propose(after([[80,8],[75,8]]))).toMatchObject({raised:true,offer:[{kg:82.5,reps:5},{kg:77.5,reps:5}]})
+    expect(propose(after([[60,8]]))?.offer).toBeUndefined()
+    expect(proposeLift(after([[60,8],[60,8]]),{...now,date:'2026-02-20'},e)).toBeUndefined()
+    // A new planned weight wins, up or down.
+    for(const kg of [40,85])expect(propose(after([[60,8],[60,8]]),{...e,kg})).toBeUndefined()
+    const coarse=after([[60,8],[60,8]]);coarse.settings.pairs={20:2,5:1}
+    expect(propose(coarse)?.offer?.[0].kg).toBe(70)
+    coarse.settings.pairs={20:1}
+    expect(propose(coarse)?.offer).toBeUndefined()
     const db={...e,equipment:'bučice' as const}
-    expect(suggestLoad(after([8,8],20,db),'2026-03-05',db)).toMatchObject({kg:21.25})
-    const body={...e,equipment:'vlastita težina' as const}
-    expect(suggestLoad(after([8,8],0,body),'2026-03-05',body)).toBeUndefined()
+    expect(propose(after([[20,8],[20,8]],db),db)?.offer?.[0].kg).toBe(21.25)
+    const body={...e,kg:0,equipment:'vlastita težina' as const}
+    expect(propose(after([[0,8],[0,8]],body),body)?.offer).toBeUndefined()
+    // An unrelated workout with other goals keeps its plan, but can take the last weight.
+    const other=propose(after([[60,7],[60,6]]),{...e,min:10,max:12},{...blank('Gornji'),id:uid()})
+    expect(other).toMatchObject({carried:undefined,raised:false,offer:[{kg:60,reps:10},{kg:60,reps:10}]})
+  })
+  it('kopirano razdoblje i novi raspon ponavljanja zadržavaju zadnju kilažu',()=>{
+    const {data,t}=sample()
+    const [squat]=t.exercises
+    const s=startSession(t,[squat],'2026-03-25','Cijeli')
+    s.endedAt=s.startedAt+1
+    s.lifts[0].entries.forEach((r,i)=>Object.assign(r,{done:true,kg:90-i*5,reps:7}))
+    data.sessions=[s]
+    const [copy]=copyPeriod(data.periods[0],'2026-04-20').templates
+    const now={id:'',date:'2026-04-22',startedAt:Infinity}
+    expect(copy.id).not.toBe(t.id)
+    expect(proposeLift(data,now,copy.exercises[0],copy)?.carried).toEqual([90,85,80].map(kg=>({kg,reps:7})))
+    const wider={...squat,min:8,max:12}
+    expect(proposeLift(data,now,wider,{...t,exercises:[wider]})?.carried).toEqual([90,85,80].map(kg=>({kg,reps:8})))
   })
   it('prošli trening sprema kao završen zapis nakon ostalih iz istog dana',()=>{
     const e={...newExercise('Čučanj','šipka'),warmup:1,sets:2}

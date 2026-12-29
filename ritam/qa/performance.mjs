@@ -89,18 +89,18 @@ async function sample(browser){
     return page.evaluate(async({selector,value,save})=>{
       const el=document.querySelector(selector)
       if(!el||el.disabled)throw Error('Missing or disabled '+selector)
-      const profile=document.querySelector('button.profile')
-      // One transition to disabled and back means the IndexedDB transaction finished.
+      const footer=document.querySelector('footer')
+      // The footer leaving "Spremam…" means the IndexedDB transaction finished.
       const saved=save&&new Promise((resolve,reject)=>{
         const timeout=setTimeout(()=>reject(Error('Spremanje nije dovršeno')),15000)
         const observer=new MutationObserver(changes=>{
-          if(!profile.disabled&&changes.some(c=>c.oldValue!==null)){
+          if(!footer.textContent.includes('Spremam')&&changes.some(c=>c.oldValue?.includes('Spremam'))){
             clearTimeout(timeout)
             observer.disconnect()
             resolve(performance.now())
           }
         })
-        observer.observe(profile,{attributes:true,attributeOldValue:true,attributeFilter:['disabled']})
+        observer.observe(footer,{subtree:true,characterData:true,characterDataOldValue:true})
       })
       const start=performance.now()
       if(value===null)el.click()

@@ -72,6 +72,15 @@ function decode(raw:unknown):StoredData|undefined {
 export class StaleDataError extends Error {
   constructor(){super('Dnevnik je izmijenjen u drugoj kartici. Ponovno otvori dnevnik prije spremanja.')}
 }
+// validateChanges and updateClock use reference identity. Once a revision has
+// been checked, a nested edit must create a new record before it can be saved.
+const locked=new WeakSet<object>()
+function lockSnapshot(value:unknown){
+  if(!value||typeof value!=='object'||locked.has(value))return
+  locked.add(value)
+  Object.freeze(value)
+  for(const field of Object.values(value))lockSnapshot(field)
+}
 export function createStorage(name='ritam-local'){
   const channel=name+'-events'
   const tab=crypto.getRandomValues(new Uint32Array(4)).join('-')
@@ -106,6 +115,7 @@ export function createStorage(name='ritam-local'){
       const db=await connect()
       try{
         const row=decode(await db.get('profiles',profile))
+        if(row)lockSnapshot(row.data)
         revision[profile]=row?.revision??0
         known[profile]=row
         return row?.data??null
@@ -125,6 +135,7 @@ export function createStorage(name='ritam-local'){
       const {data}=job
       const base=known[profile]
       const clean=validateChanges(data,base?.data)
+      lockSnapshot(data)
       const db=await connect()
       try{
         // Both the revision check and the write run in one transaction. A

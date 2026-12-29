@@ -1,14 +1,14 @@
 import { useState, useMemo, useRef, useEffect, useId, type FormEvent } from 'react'
 import {
   Activity, ArrowDown, ArrowRight, ArrowUp, Check, ChevronDown, Dumbbell, ListChecks,
-  Minus, Pencil, Plus, Replace, SkipForward, Timer, Undo2,
+  Minus, Pencil, Plus, Replace, SkipForward, Timer, Undo2, Flame,
 } from 'lucide-react'
 import { Barbell } from './Barbell'
 import { ExercisePicker } from './ExercisePicker'
 import { Modal } from './Modal'
 import { fmt, niceDate, volume, type Data, type Lift, type LiftSet, type Preferences, type Session } from './model'
 import {
-  changeEntry, confirmEntry, decimal, draftOf, makeLift, newSet, nextLift, parseDraft, pending,
+  addWarmup, changeEntry, confirmEntry, decimal, draftOf, makeLift, newSet, nextLift, parseDraft, pending, prepareLift,
   plateLoad, previousSet, remainingSeconds, reorder, replaceLift, sessionEnd, skipOpenSets, textNumber, type SetDraft,
 } from './workoutLogic'
 import './workout.css'
@@ -177,8 +177,11 @@ export function Workout({ data, session: s, onChange, onCancel }: Props) {
   const next = nextLift(s)
   const last = lift?.entries.find(e => e.id === lastId && !pending(e)) ??
     lift?.entries.findLast(e => !pending(e))
-  const previous = lift && previousSet(data.sessions, s, lift, !!entry?.warmup)
   const siblings = lift?.entries.filter(e => e.warmup === !!entry?.warmup)
+  const index = entry ? siblings.indexOf(entry) : undefined
+  const previous = lift && previousSet(data.sessions, s, lift, !!entry?.warmup, index)
+  const warmCount = lift?.entries.filter(e=>e.warmup).length ?? 0
+  const canWarm = lift && !workCount(lift) && warmCount < 20
   const name = entry?.warmup ? 'Zagrijavanje' : 'Serija'
   const repRange = lift && (lift.min === lift.max ? lift.min : lift.min + '–' + lift.max)
   const kg = draft ? decimal(draft.kg) : (last?.kg ?? lift?.kg)
@@ -251,13 +254,20 @@ export function Workout({ data, session: s, onChange, onCancel }: Props) {
   }
   function addSet() {
     const added = newSet(lift)
-    const prior = lift.entries.findLast(e => e.done && !e.warmup)
+    const prior = previousSet(data.sessions,s,lift,false,lift.entries.length-warmCount)?.entry
+      ?? lift.entries.findLast(e => e.done && !e.warmup)
     if (prior) {
       added.kg = prior.kg
       added.reps = prior.reps
+      added.touched = true
     }
     updateLift({ ...lift, entries: [...lift.entries, added] })
     setMessage('Dodana je radna serija.')
+  }
+  function warmup(){
+    if(!canWarm)return
+    updateLift(addWarmup(lift,settings.bar,previousSet(data.sessions,s,lift,true,warmCount)?.entry))
+    setMessage('Dodana je serija za zagrijavanje.')
   }
   function proceed() {
     if (Date.now() < guard.current) return
@@ -295,10 +305,10 @@ export function Workout({ data, session: s, onChange, onCancel }: Props) {
           <div className="rt-lines">
             <div className="rt-line rt-caption">
               <b>{entry ? name + ' ' + (siblings.indexOf(entry) + 1) + ' od ' + siblings.length : 'Odrađeno ' + workCount(lift) + ' od ' + siblings.length}</b>
-              <span>{previous ? <>Prošli put · {niceDate(previous.date)} · {description(previous.entry)}</> : 'Prvi zapis'}</span>
+              <span>{previous ? <>Prošli put · {niceDate(previous.date)} · {description(previous.entry)}</> : 'Bez prethodne serije'}</span>
             </div>
             <div className="rt-line rt-caption">
-              <span>{entry?.warmup ? 'Pripremna serija' :
+              <span>{entry?.warmup ? 'Izvan radnog volumena' :
                 <>Plan {lift.kg > 0 ? fmt(lift.kg, 3) + ' kg × ' : ''}{repRange}{!lift.kg && ' pon.'}{lift.rpe != null && ' · RPE ' + fmt(lift.rpe)}</>}</span>
               <span>Volumen {fmt(volume(s))} kg</span>
             </div>
@@ -310,7 +320,7 @@ export function Workout({ data, session: s, onChange, onCancel }: Props) {
             <form className="rt-form" onSubmit={e => validateAndSave(e, entry, draft)}>
               <SetFields lift={lift} draft={draft} step={settings.step} update={update}/>
               {error && view == null && <p role="alert" className="rt-warn">{error}</p>}
-              <button type="submit" ref={action} className="rt-action" disabled={protectedTap}><Check size={21} strokeWidth={2.5}/>Potvrdi seriju</button>
+              <button type="submit" ref={action} className="rt-action" disabled={protectedTap}><Check size={21} strokeWidth={2.5}/>{entry.warmup?'Potvrdi zagrijavanje':'Potvrdi seriju'}</button>
             </form> : <>
               <div className="rt-result">
                 <span>Radne serije<strong>{workCount(lift)}</strong></span>
@@ -334,6 +344,7 @@ export function Workout({ data, session: s, onChange, onCancel }: Props) {
               <button type="button" onClick={addSet}><Plus size={15}/>Dodaj seriju</button>}
             {(entry || next >= 0) && <button type="button" onClick={() => show('finish')}>Završi trening</button>}
           </div>
+          {canWarm&&<button type="button" className="rt-warm-button" onClick={warmup}><Flame size={16}/>Dodaj zagrijavanje</button>}
         </> : <>
           {strength ? <button className="rt-action" onClick={() => show('add')}><Plus size={19}/>Dodaj vježbu</button> :
             <>
@@ -387,14 +398,17 @@ export function Workout({ data, session: s, onChange, onCancel }: Props) {
         <div>
           {lift.entries.map((set, index) => <div key={set.id} className="rt-option">
             <div>
-              <strong>{set.warmup ? 'Zagrijavanje ' + (index + 1) : 'Serija ' + (index + 1 - lift.warmup)}</strong>
+              <strong>{set.warmup ? 'Zagrijavanje ' + (index + 1) : 'Serija ' + (index + 1 - warmCount)}</strong>
               <small>{set.skipped ? 'Preskočeno' : (set.done ? 'Odrađeno · ' : 'Prijedlog · ') + description(set)}</small>
             </div>
+            {set.warmup&&pending(set)&&<button className="icon" type="button" aria-label={'Ukloni zagrijavanje ' + (index + 1)}
+              onClick={()=>updateLift({...lift,warmup:warmCount-1,entries:lift.entries.filter(row=>row!==set)})}><Minus size={18}/></button>}
             {set.done && <button className="icon" type="button" aria-label={'Uredi seriju ' + (index + 1)} onClick={() => edit(set)}><Pencil size={18}/></button>}
             {!pending(set) && <button className="icon" type="button" aria-label={'Poništi seriju ' + (index + 1)} onClick={() => restore(set)}><Undo2 size={18}/></button>}
           </div>)}
         </div>
         <button type="button" className="btn primary" onClick={addSet}><Plus size={18}/>Dodaj seriju</button>
+        {canWarm&&<button type="button" className="btn" onClick={warmup}><Flame size={18}/>Dodaj zagrijavanje</button>}
         <small className="muted">RPE je tvoj doživljaj napora od 1 do 10. Možeš ga ostaviti praznim.</small>
       </div>
     </Modal>}
@@ -411,7 +425,9 @@ export function Workout({ data, session: s, onChange, onCancel }: Props) {
       </form>
     </Modal>}
     {(view === 'add' || view === 'replace') && <ExercisePicker data={data} onClose={close} onPick={exercise => {
-      onChange(view === 'add' ? { ...s, current: s.lifts.length, lifts: [...s.lifts, makeLift(exercise)] } : replaceLift(s, exercise))
+      const next=view === 'add' ? { ...s, current: s.lifts.length, lifts: [...s.lifts, makeLift(exercise)] } : replaceLift(s, exercise)
+      next.lifts[next.current]=prepareLift(data,next,next.lifts[next.current])
+      onChange(next)
     }}/>}
     {view === 'finish' && <Modal title="Sažetak treninga" onClose={close}>
       <Finish session={s} onSave={finished => { close(); onChange(finished) }}/>

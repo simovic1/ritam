@@ -36,6 +36,7 @@ const session = z.strictObject({
   plan:template, scheduled:note, lifts:z.array(lift).refine(uniqueIds), current:count, restUntil:count.optional(), activeAt:count.optional(), source:note,
 }).refine(s=>s.endedAt!==undefined||s.plan.kind!=='snaga'||s.current<s.lifts.length)
 const measurement = z.strictObject({
+  steps:count.max(999999).optional(),
   id, date, mass:goal, waist:goal, sleep:z.number().min(0).max(24).optional(),
   pulse:goal, wakes:count.optional(), pain:z.number().min(0).max(10).optional(),
   ongoing:z.boolean().optional(), rested:z.boolean().optional(), illness:z.boolean().optional(), source:note,
@@ -101,6 +102,7 @@ export function validateData(raw:unknown):Data {
 export function validateChanges(data:Data,valid?:Data):Data {
   if(!valid) return validateData(data)
   const changed=<T extends object>(rows:T[],known:T[])=>{
+    if(rows===known)return []
     const old=new Set(known)
     return rows.filter(row=>!old.has(row))
   }
@@ -109,10 +111,11 @@ export function validateChanges(data:Data,valid?:Data):Data {
   const nutrition=changed(data.nutrition,valid.nutrition)
   const parsed=validateData({...data,sessions,measurements,nutrition})
   const fail=(path:string)=>{throw new Error('Zapis nije valjan ('+path+'). Podaci su ostali nepromijenjeni.')}
-  if(!uniqueIds(data.sessions)||data.sessions.filter(s=>s.endedAt===undefined).length>1) fail('sessions')
-  if(!uniqueIds(data.measurements)||!distinct(data.measurements,m=>m.date)) fail('measurements')
-  if(!uniqueIds(data.nutrition)) fail('nutrition')
+  if(data.sessions!==valid.sessions&&(!uniqueIds(data.sessions)||data.sessions.filter(s=>s.endedAt===undefined).length>1))fail('sessions')
+  if(data.measurements!==valid.measurements&&(!uniqueIds(data.measurements)||!distinct(data.measurements,m=>m.date)))fail('measurements')
+  if(data.nutrition!==valid.nutrition&&!uniqueIds(data.nutrition))fail('nutrition')
   const merge=<T extends object>(rows:T[],fresh:T[],clean:T[])=>{
+    if(!fresh.length)return rows
     const replaced=new Map(fresh.map((row,i)=>[row,clean[i]]))
     return rows.map(row=>replaced.get(row)??row)
   }
@@ -287,7 +290,9 @@ function legacy(raw:unknown,current:Data):Preview {
     const source=text(item.izvor)||'Stariji dnevnik'
     const m:Measurement={date:day,id:'uvoz-'+day,source,mass:number(item.jutarnja_masa_kg??item.masa_kg),
       sleep:number(item.san_sati),pulse:number(item.puls_u_mirovanju),waist:number(item.struk_cm)}
-    if([m.mass,m.sleep,m.pulse,m.waist].some(x=>x!==undefined)){
+    const steps=number(item.koraci??item.dnevni_koraci)
+    if(steps!==undefined)m.steps=steps
+    if([m.mass,m.sleep,m.pulse,m.waist,m.steps].some(x=>x!==undefined)){
       if(out.data.measurements.some(measure=>measure.date===day||measure.id===m.id)) out.duplicates++
       else {out.data.measurements.push(m);out.added++}
     }else if(!name) out.ignored++

@@ -6,6 +6,7 @@ import {Num} from './Plan'
 import {Modal} from './Modal'
 import {equipment} from './ExercisePicker'
 import {estimate} from './analytics'
+import {readSteps} from './steps'
 
 type Change={onChange:(next:Data,undo?:string)=>void;onClose:()=>void;data:Data}
 const fields=[
@@ -13,18 +14,25 @@ const fields=[
   ['waist','Struk (cm)',0.01,500],['wakes','Buđenja',0,100],['pain','Bol (0–10)',0,10]
 ] as const
 const flags=[['ongoing','Bol traje'],['rested','Naspavanost'],['illness','Bolest']] as const
-export function MeasurementDialog({data,date,focus,onChange,onClose}:Change&{date:string;focus?:'waist'|'mass'}){
+export function MeasurementDialog({data,date,focus,onChange,onClose}:Change&{date:string;focus?:'waist'|'mass'|'steps'}){
   const original=data.measurements.find(m=>m.date===date)
   const [m,patch]=useState<Measurement>(()=>original??{date,id:uid()})
   const conflict=data.measurements.some(o=>o.date===m.date&&o.id!==m.id)
-  const hasData=[...fields,...flags].some(([key])=>m[key]!=null)
+  const [stepInput,setStepInput]=useState(String(original?.steps??''))
+  const steps=readSteps(stepInput)
+  const invalid=Number.isNaN(steps)
+  const hasData=steps!=null||[...fields,...flags].some(([key])=>m[key]!=null)
   function inputs(start:number,end:number){
     return <div className="fields three">{fields.slice(start,end).map(([k,label,min,max])=>
       <Num key={k} optional label={label} value={m[k]} min={min} max={max} integer={k==='wakes'||k==='pulse'} onValue={n=>patch({...m,[k]:isNaN(n)?undefined:n})}/>)}</div>
   }
-  return <Modal title="Jutarnji unos" onClose={onClose}><div className="stack">
+  return <Modal title={focus==='steps'?'Dnevni koraci':'Dnevni unos'} onClose={onClose}><div className="stack">
     <label className="field">Datum<input type="date" value={m.date} max={iso()} onChange={e=>patch({...m,date:e.target.value})}/></label>
     {conflict&&<p className="error">Za taj datum već postoji unos. Otvori ga u dnevniku za ispravak.</p>}
+    <label className="field">Koraci<input type="text" inputMode="numeric" placeholder="npr. 8500" value={stepInput}
+      autoFocus={focus==='steps'} onFocus={e=>e.target.select()} aria-invalid={invalid}
+      onChange={e=>setStepInput(e.target.value)}/></label>
+    {invalid&&<small className="error" role="alert">Upiši cijeli broj od 0 do 999.999.</small>}
     {inputs(0,3)}
     <details className="exercise-editor" open={focus==='waist'||undefined}>
       <summary>Struk i oporavak<ChevronDown/></summary>
@@ -35,8 +43,8 @@ export function MeasurementDialog({data,date,focus,onChange,onClose}:Change&{dat
       </div>
     </details>
     <p className="muted">Dovoljna je jedna vrijednost. Brisanjem broja uklanjaš samo tu mjeru.</p>
-    <button className="btn primary big" disabled={conflict||!m.date||m.date>iso()||!hasData} onClick={()=>{
-      onChange({...data,measurements:[...data.measurements.filter(o=>o.id!==m.id),m]});onClose()
+    <button className="btn primary big" disabled={invalid||conflict||!m.date||m.date>iso()||!hasData} onClick={()=>{
+      onChange({...data,measurements:[...data.measurements.filter(o=>o.id!==m.id),{...m,steps}]});onClose()
     }}><Check/>Spremi mjerenje</button>
     {original&&<button className="btn danger" onClick={()=>{onChange({...data,measurements:data.measurements.filter(o=>o!==original)},'Mjerenje uklonjeno');onClose()}}><Trash2/>Ukloni dnevni unos</button>}
   </div></Modal>
@@ -94,7 +102,7 @@ export function RecordDialog({data,id,draft,onClose,onChange,onRepeat}:Change&{i
           lift(l,{equipment:gear,catalogId:saved?.equipment===gear?saved.catalogId:undefined})
         }}>{equipment.map(k=><option key={k}>{k}</option>)}</select></label>:<small className="muted">{l.equipment}{l.equipment==='bučice'?' · po ruci':''}</small>}</div>
         {l.entries.map((r,i)=>{
-          const label=r.warmup?'Pripremna':(i+1)+'. serija'
+          const label=r.warmup?'Zagrijavanje '+(i+1):(i+1-l.warmup)+'. serija'
           return edit?<div key={r.id} className="stack inset">
             <label className="row"><input type="checkbox" checked={r.done} onChange={e=>entry(l,r,{done:e.target.checked,skipped:!e.target.checked})}/>{label} · odrađeno</label>
             {r.done&&<div className="fields three">

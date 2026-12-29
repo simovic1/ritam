@@ -1,0 +1,25 @@
+.step-card h2 svg,.step-selected b{color:var(--teal)}
+.step-body{display:grid;grid-template-columns: minmax(160px,.65fr) minmax(0,2fr);gap:24px;align-items:center;margin-top:12px}
+.step-number{display:grid;font-size:13px;color:var(--soft)}
+.step-number strong{color:var(--text);font-size:clamp(28px,4vw,40px);line-height:1.15;letter-spacing:-.05em}
+.step-number b{color:var(--text)}
+.step-week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}
+.step-week button{display:grid;justify-items:center;gap:3px;border-radius:10px;padding-block:6px;min-width:0;font-size:12px}
+.step-week button:hover{background:var(--fog)}
+.step-week small{color:var(--soft);font-size:clamp(9px,2.4vw,12px);letter-spacing:-.02em}
+.step-track{height:64px;width:min(55%,32px);display:flex;align-items:end;border-radius:7px;background:var(--fog);margin-bottom:3px}
+.step-track span{width:100%;min-height:3px;border-radius:inherit;background:color-mix(in srgb,var(--teal) 52%,var(--panel))}
+.step-selected .step-track span,.step-week button:hover .step-track span{background:var(--teal)}
+.step-selected .step-track{box-shadow:0 0 0 1px var(--teal)}
+@media(max-width:700px){
+  .step-body{grid-template-columns:1fr;gap:8px}
+  .step-number{grid-template-columns:1fr auto;align-items:center;gap:1px 5px}
+  .step-number span:last-child{grid-row:1/3;grid-column:2;font-size:12px}
+  .step-card h2{font-size:18px}
+  .step-card .btn{font-size:13px;padding:8px}
+  .step-week button{font-size:11px}
+}
+@media(max-width:359px){
+  .step-week{margin-inline:-8px}
+  .step-week small{font-size:9px;letter-spacing:-.06em}
+}

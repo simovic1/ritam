@@ -17,6 +17,17 @@ const journal=():Data=>({
 })
 
 describe('lokalna pohrana',()=>{
+  it('ne dopušta naknadnu promjenu već provjerene serije bez novog zapisa',async()=>{
+    const store=createStorage(crypto.randomUUID())
+    await store.save('personal',journal())
+    const saved=(await store.load('personal'))!
+    const entry=saved.sessions[0].lifts[0].entries[0]
+    expect(()=>{entry.reps=-1}).toThrow(TypeError)
+    await store.save('personal',{...saved,measurements:[{id:'m3',date:'2025-01-05',steps:0}]})
+    const after=(await store.load('personal'))!
+    expect(after.sessions[0].lifts[0].entries[0].reps).toBe(5)
+    expect(after.measurements[0].steps).toBe(0)
+  })
   it('ponovno otvara aktivnu sesiju i odmor, odvojeno od primjera',async()=>{
     const name=crypto.randomUUID(),store=createStorage(name)
     const data=journal()
