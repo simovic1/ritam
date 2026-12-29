@@ -3,11 +3,14 @@ export type Profile = 'personal' | 'demo'
 export type Kind = 'snaga' | 'kardio' | 'BJJ' | 'šetnja'
 export type Equipment = 'šipka' | 'bučice' | 'sprava' | 'vlastita težina' | 'ostalo'
 export type Variant = 'Cijeli' | 'Skraćeni' | '10 min'
+// Omitted = repetitions. Otherwise reps, min and max hold metres or seconds.
+export type Unit = 'm' | 's'
 export interface Exercise {
   id: string
   catalogId?: string
   name: string
   equipment: Equipment
+  unit?: Unit
   sets: number
   min: number
   max: number
@@ -103,6 +106,7 @@ export interface Preferences {
   awake?:boolean
   massGoal?:number
   waistGoal?:number
+  stepGoal?:number
   kcalGoal?:number
   proteinGoal?:number
 }
@@ -139,5 +143,13 @@ export const weekday = (date:string)=>at(date).getDay()||7
 export const monday = (date:string)=>addDays(date,1-weekday(date))
 const shortDate = new Intl.DateTimeFormat('hr-HR',{day:'numeric',month:'short'})
 export const niceDate = (date:string) => shortDate.format(at(date))
-export const exerciseKey = (e:Pick<Exercise,'name'|'equipment'|'catalogId'>)=>libraryId(e)+'|'+e.equipment
-export const volume = (s:Session)=>s.lifts.reduce((sum,lift)=>sum+lift.entries.reduce((v,set)=>v+(set.done&&!set.warmup?set.reps*set.kg:0),0),0)
+// Results in different units are never comparable, so each has its own history.
+export const exerciseKey = (e:Pick<Exercise,'name'|'equipment'|'catalogId'|'unit'>)=>libraryId(e)+'|'+e.equipment+(e.unit?'|'+e.unit:'')
+export function amount(n:number,unit?:Unit){
+  if(unit==='m')return fmt(n)+' m'
+  if(unit==='s')return n<60?fmt(n)+' s':Math.floor(n/60)+':'+String(Math.round(n%60)).padStart(2,'0')+' min'
+  return fmt(n)+' pon.'
+}
+export const setText=(kg:number,n:number,unit?:Unit)=>kg?fmt(kg,3)+' kg × '+(unit?amount(n,unit):n):amount(n,unit)
+export const rangeText=(e:Pick<Exercise,'min'|'max'|'unit'>)=>e.min+(e.max>e.min?'–'+e.max:'')+(e.unit?' '+e.unit:'')
+export const volume = (s:Session)=>s.lifts.reduce((sum,lift)=>lift.unit?sum:sum+lift.entries.reduce((v,set)=>v+(set.done&&!set.warmup?set.reps*set.kg:0),0),0)

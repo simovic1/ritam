@@ -1,5 +1,5 @@
 import items from './catalog.json'
-import type {Data, Equipment, Exercise} from './model'
+import type {Data, Equipment, Exercise, Unit} from './model'
 
 export const muscles=['Prsa','Ramena','Biceps','Triceps','Podlaktice','Trbuh','Kosi trbušni','Kvadricepsi','Primicači','Listovi','Trapez','Gornja leđa','Široki leđni','Donja leđa','Gluteusi','Stražnja loža'] as const
 export type Muscle=typeof muscles[number]
@@ -16,6 +16,7 @@ export interface LibraryItem {
   muscle?:Muscle
   secondary:Muscle[]
   movement?:Movement
+  unit?:'reps'|Unit // default for new entries
   source?:string
   attribution?:string
   license?:string
@@ -47,7 +48,6 @@ export function libraryId(e:Reference){
   const known=names.has(k)?names.get(k):aliases.get(k)
   return known??'legacy:'+exact(e.name)+'|'+e.equipment
 }
-export const itemKey=(i:LibraryItem)=>i.id+'|'+i.equipment
 
 const terms: Record<Muscle,string>={
  'Prsa':'chest pectoral pecs grudi','Ramena':'shoulders delts deltoids','Biceps':'biceps ruke arms','Triceps':'triceps ruke arms',

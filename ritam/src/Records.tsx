@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Check,ChevronDown,Trash2,Pencil,Repeat2 } from 'lucide-react'
-import { fmt,niceDate,iso,uid,volume,type Measurement,type Session,type Data,type Lift,type LiftSet,type Equipment } from './model'
+import { amount,fmt,setText,niceDate,iso,uid,volume,type Measurement,type Session,type Data,type Lift,type LiftSet,type Equipment } from './model'
 import { placePast,prior,work } from './planLogic'
 import {Num} from './Plan'
 import {Modal} from './Modal'
@@ -49,6 +49,24 @@ export function MeasurementDialog({data,date,focus,onChange,onClose}:Change&{dat
     {original&&<button className="btn danger" onClick={()=>{onChange({...data,measurements:data.measurements.filter(o=>o!==original)},'Mjerenje uklonjeno');onClose()}}><Trash2/>Ukloni dnevni unos</button>}
   </div></Modal>
 }
+export function StepGoal({data,onChange,onClose}:Change){
+  const [input,setInput]=useState(String(data.settings.stepGoal??''))
+  const goal=readSteps(input)
+  const invalid=goal===0||Number.isNaN(goal)
+  return <Modal title="Dnevni cilj koraka" onClose={onClose}>
+    <form className="stack" onSubmit={e=>{
+      e.preventDefault()
+      if(invalid)return
+      onChange({...data,settings:{...data.settings,stepGoal:goal}});onClose()
+    }}>
+      <label className="field">Cilj koraka<input type="text" inputMode="numeric" autoFocus autoComplete="off" placeholder="npr. 10000" value={input}
+        onFocus={e=>e.target.select()} aria-invalid={invalid} onChange={e=>setInput(e.target.value)}/></label>
+      {invalid&&<small className="error" role="alert">Upiši cijeli broj od 1 do 999.999.</small>}
+      <p className="muted">Cilj vrijedi za prikaz svih dana. Za uklanjanje cilja ostavi polje prazno.</p>
+      <button className="btn primary big" type="submit" disabled={invalid}><Check/>Spremi cilj</button>
+    </form>
+  </Modal>
+}
 export function comparison(data:Data,s:Session){
   for(const l of s.lifts){
     const prev=prior(data,s,l)
@@ -59,8 +77,9 @@ export function comparison(data:Data,s:Session){
     if(a.length===b.length&&a.every((x,i)=>x.kg===b[i].kg)){
       const sum=(set:LiftSet[])=>set.reduce((r,x)=>r+x.reps,0)
       const delta=sum(a)-sum(b)
-      diff=delta?'Ista kilaža, '+(delta>0?'+':'')+delta+' pon.':'Ista kilaža i broj ponavljanja'
-    }else if(best(a)&&best(b)){
+      if(l.unit)diff=(a.some(x=>x.kg)?'Ista kilaža, ':'')+(delta?(delta>0?'+':'−')+amount(Math.abs(delta),l.unit)+' ukupno':'isti rezultat')
+      else diff=delta?'Ista kilaža, '+(delta>0?'+':'')+delta+' pon.':'Ista kilaža i broj ponavljanja'
+    }else if(!l.unit&&best(a)&&best(b)){
       const delta=best(a)-best(b)
       diff='Procjena 1RM '+(delta>0?'+':'')+fmt(delta,1)+' kg'
     }
@@ -107,10 +126,10 @@ export function RecordDialog({data,id,draft,onClose,onChange,onRepeat}:Change&{i
             <label className="row"><input type="checkbox" checked={r.done} onChange={e=>entry(l,r,{done:e.target.checked,skipped:!e.target.checked})}/>{label} · odrađeno</label>
             {r.done&&<div className="fields three">
               <Num label={l.equipment==='bučice'?'kg po ruci':'Kilaža (kg)'} value={r.kg} onValue={kg=>entry(l,r,{kg})}/>
-              <Num label="Ponavljanja" min={1} integer value={r.reps} onValue={reps=>entry(l,r,{reps})}/>
+              <Num label={l.unit==='m'?'Metri':l.unit==='s'?'Vrijeme (s)':'Ponavljanja'} min={1} max={l.unit?9999:2000} integer value={r.reps} onValue={reps=>entry(l,r,{reps})}/>
               <Num label="RPE" optional min={1} max={10} value={r.rpe} onValue={n=>entry(l,r,{rpe:n||undefined})}/>
             </div>}
-          </div>:<div key={r.id} className="between"><span className="muted">{label}</span><b>{r.done?fmt(r.kg)+' kg × '+r.reps+(r.rpe?' · RPE '+fmt(r.rpe):''):'Neodrađeno'}</b></div>
+          </div>:<div key={r.id} className="between"><span className="muted">{label}</span><b>{r.done?(l.unit?setText(r.kg,r.reps,l.unit):fmt(r.kg)+' kg × '+r.reps)+(r.rpe?' · RPE '+fmt(r.rpe):''):'Neodrađeno'}</b></div>
         })}
       </div>)}
       {s.source&&<small className="muted">Izvor · {s.source}</small>}

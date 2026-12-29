@@ -6,7 +6,7 @@ import {
 import { Barbell } from './Barbell'
 import { ExercisePicker } from './ExercisePicker'
 import { Modal } from './Modal'
-import { fmt, niceDate, volume, type Data, type Lift, type LiftSet, type Preferences, type Session } from './model'
+import { amount, fmt, niceDate, rangeText, setText, volume, type Data, type Lift, type LiftSet, type Preferences, type Session, type Unit } from './model'
 import {
   addWarmup, changeEntry, confirmEntry, decimal, draftOf, makeLift, newSet, nextLift, parseDraft, pending, prepareLift,
   plateLoad, previousSet, remainingSeconds, reorder, replaceLift, sessionEnd, skipOpenSets, textNumber, type SetDraft,
@@ -23,8 +23,7 @@ type Props = {
 type View = 'exercises' | 'sets' | 'add' | 'replace' | 'finish' | 'cancel' | 'edit'
 
 const workCount = (lift: Lift) => lift.entries.filter(e => e.done && !e.warmup).length
-const description = (entry: LiftSet) =>
-  (entry.kg ? fmt(entry.kg, 3) + ' kg × ' : '') + entry.reps + (!entry.kg ? ' pon.' : '') +
+const description = (entry: LiftSet, unit?: Unit) => setText(entry.kg, entry.reps, unit) +
   (entry.rpe != null ? ' · RPE ' + fmt(entry.rpe) : '')
 
 function Clock({ start, until }: { start?: number; until?: number }) {
@@ -74,12 +73,12 @@ function SetFields({ lift, draft, step, update }: {
   const baseId = useId()
   const labels = {
     kg: lift.equipment === 'bučice' ? 'kg po ruci' : lift.equipment === 'vlastita težina' ? 'Dodatni kg' : 'Kilaža (kg)',
-    reps: 'Ponavljanja', rpe: 'RPE',
+    reps: lift.unit === 'm' ? 'Metri' : lift.unit === 's' ? 'Vrijeme (s)' : 'Ponavljanja', rpe: 'RPE',
   }
-  const targets = { kg: 'kilažu', reps: 'broj ponavljanja', rpe: 'RPE' }
+  const targets = { kg: 'kilažu', reps: lift.unit === 'm' ? 'broj metara' : lift.unit === 's' ? 'broj sekundi' : 'broj ponavljanja', rpe: 'RPE' }
   function change(key: keyof SetDraft, dir: number) {
     const n = decimal(draft[key])
-    const inc = key === 'kg' ? (lift.equipment === 'bučice' ? step / 2 : step) : key === 'reps' ? 1 : .5
+    const inc = key === 'kg' ? (lift.equipment === 'bučice' ? step / 2 : step) : key === 'reps' ? (lift.unit ? 5 : 1) : .5
     const min = key === 'kg' ? 0 : 1
     const max = key === 'rpe' ? 10 : 9999
     let value = (Number.isFinite(n) ? n : min) + dir * inc
@@ -183,7 +182,6 @@ export function Workout({ data, session: s, onChange, onCancel }: Props) {
   const warmCount = lift?.entries.filter(e=>e.warmup).length ?? 0
   const canWarm = lift && !workCount(lift) && warmCount < 20
   const name = entry?.warmup ? 'Zagrijavanje' : 'Serija'
-  const repRange = lift && (lift.min === lift.max ? lift.min : lift.min + '–' + lift.max)
   const kg = draft ? decimal(draft.kg) : (last?.kg ?? lift?.kg)
   function show(nextView?: View) {
     setError('')
@@ -204,14 +202,14 @@ export function Workout({ data, session: s, onChange, onCancel }: Props) {
     setChanged({ id: entry.id, draft: nextDraft })
     setError('')
     // Persist valid drafts without counting them in the volume or confirming the set.
-    const parsed = parseDraft(entry, nextDraft)
+    const parsed = parseDraft(entry, nextDraft, lift.unit)
     if (typeof parsed !== 'string') onChange(changeEntry(s, { ...parsed, touched: true }))
   }
   function validateAndSave(event: FormEvent, item: LiftSet, values: SetDraft) {
     event.preventDefault()
     const now = Date.now()
     if (now < guard.current && !item.done) return
-    const result = parseDraft(item, values)
+    const result = parseDraft(item, values, lift.unit)
     if (typeof result === 'string') return setError(result)
     if (lift.equipment === 'šipka' && !plateLoad(result.kg, settings.bar, settings.pairs).plates)
       return setError('Odaberi izvedivu kilažu ili prilagodi opremu u postavkama.')
@@ -305,11 +303,11 @@ export function Workout({ data, session: s, onChange, onCancel }: Props) {
           <div className="rt-lines">
             <div className="rt-line rt-caption">
               <b>{entry ? name + ' ' + (siblings.indexOf(entry) + 1) + ' od ' + siblings.length : 'Odrađeno ' + workCount(lift) + ' od ' + siblings.length}</b>
-              <span>{previous ? <>Prošli put · {niceDate(previous.date)} · {description(previous.entry)}</> : 'Bez prethodne serije'}</span>
+              <span>{previous ? <>Prošli put · {niceDate(previous.date)} · {description(previous.entry, lift.unit)}</> : 'Bez prethodne serije'}</span>
             </div>
             <div className="rt-line rt-caption">
               <span>{entry?.warmup ? 'Izvan radnog volumena' :
-                <>Plan {lift.kg > 0 ? fmt(lift.kg, 3) + ' kg × ' : ''}{repRange}{!lift.kg && ' pon.'}{lift.rpe != null && ' · RPE ' + fmt(lift.rpe)}</>}</span>
+                <>Plan {lift.kg > 0 ? fmt(lift.kg, 3) + ' kg × ' : ''}{rangeText(lift)}{!lift.kg && !lift.unit && ' pon.'}{lift.rpe != null && ' · RPE ' + fmt(lift.rpe)}</>}</span>
               <span>Volumen {fmt(volume(s))} kg</span>
             </div>
           </div>
@@ -324,7 +322,8 @@ export function Workout({ data, session: s, onChange, onCancel }: Props) {
             </form> : <>
               <div className="rt-result">
                 <span>Radne serije<strong>{workCount(lift)}</strong></span>
-                <span>Volumen vježbe<strong>{fmt(volume({ ...s, lifts: [lift] }))} kg</strong></span>
+                {lift.unit ? <span>Ukupno<strong>{amount(lift.entries.reduce((n, e) => n + (e.done && !e.warmup ? e.reps : 0), 0), lift.unit)}</strong></span> :
+                  <span>Volumen vježbe<strong>{fmt(volume({ ...s, lifts: [lift] }))} kg</strong></span>}
               </div>
               <button type="button" ref={action} className="rt-action" disabled={protectedTap} onClick={proceed}>{next >= 0 ? 'Dalje · ' + s.lifts[next].name : 'Završi trening'}<ArrowRight size={20}/></button>
             </>}
@@ -334,7 +333,7 @@ export function Workout({ data, session: s, onChange, onCancel }: Props) {
             <button type="button" onClick={() => onChange({ ...s, restUntil: undefined })}>Preskoči odmor</button>
           </div>}
           {last && <div className="rt-line rt-latest">
-            <span>{last.skipped ? 'Preskočena serija' : description(last)}</span>
+            <span>{last.skipped ? 'Preskočena serija' : description(last, lift.unit)}</span>
             {last.done && <button type="button" onClick={() => edit(last)}><Pencil size={14}/>Uredi</button>}
             <button type="button" aria-label="Poništi seriju" onClick={() => restore(last)}><Undo2 size={15}/>Poništi</button>
           </div>}
@@ -399,7 +398,7 @@ export function Workout({ data, session: s, onChange, onCancel }: Props) {
           {lift.entries.map((set, index) => <div key={set.id} className="rt-option">
             <div>
               <strong>{set.warmup ? 'Zagrijavanje ' + (index + 1) : 'Serija ' + (index + 1 - warmCount)}</strong>
-              <small>{set.skipped ? 'Preskočeno' : (set.done ? 'Odrađeno · ' : 'Prijedlog · ') + description(set)}</small>
+              <small>{set.skipped ? 'Preskočeno' : (set.done ? 'Odrađeno · ' : 'Prijedlog · ') + description(set, lift.unit)}</small>
             </div>
             {set.warmup&&pending(set)&&<button className="icon" type="button" aria-label={'Ukloni zagrijavanje ' + (index + 1)}
               onClick={()=>updateLift({...lift,warmup:warmCount-1,entries:lift.entries.filter(row=>row!==set)})}><Minus size={18}/></button>}

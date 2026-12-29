@@ -5,6 +5,7 @@ import {libraryId} from './catalog'
 /** Synthetic examples are only written to the demonstration database. */
 export function example(today:string){
   const data=emptyData()
+  data.settings.stepGoal=8000
   data.settings.kcalGoal=2350
   data.settings.proteinGoal=140
   data.nutrition=sampleMeals(today)

@@ -48,9 +48,15 @@ Prije početka vidiš što će se prenijeti. Prijenos ostaje i nakon kopiranja r
 
 U detaljima vježbe u planu upiši broj serija u **Zagrijavanje**. Tijekom treninga koristi **Dodaj zagrijavanje** prije prve potvrđene radne serije te vježbe. Prenose se kilogrami i ponavljanja zadnjeg zagrijavanja iste vježbe ako su ispod radne kilaže. Bez takvog zapisa početna vrijednost za šipku odgovara njezinoj masi iz Postavki. Odmor nakon zagrijavanja traje najviše 60 sekundi. Kilograme i ponavljanja možeš promijeniti. U izborniku **Serije** možeš ukloniti nepotvrđeno zagrijavanje. Zagrijavanja imaju zasebne redne brojeve i ne ulaze u radni volumen ili rekorde.
 
+## Vježbe na metre ili vrijeme
+
+U detaljima vježbe u planu ili prije početka treninga pod **Mjeri se** odaberi ponavljanja, metre ili vrijeme u sekundama. Kod vlastite vježbe isti izbor postoji u **Nova vježba** i vrijedi za svaki budući odabir. Uz metre i vrijeme možeš upisati i kilažu. Takve serije ne ulaze u volumen ni procjenu 1RM. Graf prikazuje najveću udaljenost ili najduže vrijeme. Rezultati iste vježbe u različitim jedinicama vode se odvojeno.
+
 ## Dnevni koraci
 
 Na stranici **Danas** u kartici **Koraci** dodirni **Upiši korake** ili jedan od sedam dana na grafu. Možeš ih unijeti zajedno s drugim mjerenjima. Za 12 tisuća koraka prihvaćeni su zapisi 12000 i 12.000. Unos je ručan. Prazan dan ostaje izvan prosjeka, a upisana nula ulazi u izračun.
+
+**Postavi cilj** određuje dnevni cilj koraka. Isprekidana crta na grafu prikazuje cilj, a ispod grafa piše u koliko je od prikazanih sedam dana ostvaren. Isti cilj vrijedi za sve dane, a možeš ga promijeniti i u **Postavke → Ciljevi**.
 
 **Napredak** prikazuje zadnjih sedam dana do danas. Na stranici **Danas** odaberi stariji datum za pregled prethodnog razdoblja. U **Povijesti** traži „koraci” ili odaberi **Mjerenja**. Koraci su uključeni u JSON kopiju. Starije kopije možeš otvoriti u novoj verziji. Prije uvoza nove kopije na drugi uređaj prvo ažuriraj Ritam na njemu.
 

@@ -1,7 +1,7 @@
 import { useMemo,useRef,useState } from 'react'
 import { ArrowDown,ArrowUp,ArrowLeftRight,CalendarPlus,Check,ChevronDown,Copy,Play,Plus,Trash2 } from 'lucide-react'
-import { fmt,niceDate,uid,addDays,iso,monday,weekday,type Exercise,type Template,type Data,type Period,type Kind,type Variant,type Session } from './model'
-import { blank,copyPeriod,editCount,periodAt,startSession,variantExercises,type Slot } from './planLogic'
+import { fmt,rangeText,setText,niceDate,uid,addDays,iso,monday,weekday,type Exercise,type Template,type Data,type Period,type Kind,type Variant,type Session,type Unit } from './model'
+import { blank,copyPeriod,editCount,periodAt,startSession,unitFields,unitNames,variantExercises,type Slot } from './planLogic'
 import { ExercisePicker } from './ExercisePicker'
 import { Modal } from './Modal'
 import { prepareLift,proposeLift,type Target } from './workoutLogic'
@@ -32,13 +32,15 @@ function ExerciseEditor({e,patch,replace,remove,move,first,last,simple=false}:{e
   // values at focus time so the first digit doesn't overwrite them.
   const initial=useRef(e)
   return <details className="exercise-editor">
-    <summary><span>{e.name}<small>{e.sets} × {e.min}{e.max>e.min?'–'+e.max:''} · {fmt(e.kg)} kg{e.equipment==='bučice'?' po ruci':''} · {e.equipment}</small></span><ChevronDown/></summary>
+    <summary><span>{e.name}<small>{e.sets} × {rangeText(e)} · {fmt(e.kg)} kg{e.equipment==='bučice'?' po ruci':''} · {e.equipment}</small></span><ChevronDown/></summary>
     <div className="stack">
       <button className="btn" onClick={replace}><ArrowLeftRight/>Zamijeni vježbu ili opremu</button>
+      <label className="field">Mjeri se<select value={e.unit??'reps'} onChange={a=>patch(unitFields(a.target.value==='reps'?undefined:a.target.value as Unit))}>
+        {Object.entries(unitNames).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>
       <div className="fields three" onFocusCapture={()=>{initial.current=e}}>
         <Num label="Serije" value={e.sets} integer min={1} max={50} onValue={n=>patch(editCount(initial.current,'sets',n))}/>
-        <Num label="Pon. od" integer value={e.min} min={1} max={500} onValue={n=>patch(editCount(initial.current,'min',n))}/>
-        <Num label="Pon. do" integer value={e.max} min={1} max={500} onValue={n=>patch(editCount(initial.current,'max',n))}/>
+        <Num label={e.unit?`Od (${e.unit})`:"Pon. od"} integer value={e.min} min={1} max={e.unit?9999:500} onValue={n=>patch(editCount(initial.current,'min',n))}/>
+        <Num label={e.unit?`Do (${e.unit})`:"Pon. do"} integer value={e.max} min={1} max={e.unit?9999:500} onValue={n=>patch(editCount(initial.current,'max',n))}/>
         <Num label={e.equipment==='bučice'?'kg po ruci':'Kilaža (kg)'} value={e.kg} onValue={kg=>patch({kg})}/>
         <Num label="Ciljni RPE" value={e.rpe} optional min={1} max={10} onValue={rpe=>patch({rpe:rpe||undefined})}/>
         <Num label="Odmor (s)" value={e.rest} integer max={3600} onValue={rest=>patch({rest})}/>
@@ -86,7 +88,7 @@ function ExerciseList({data,items,update,simple=false}:{data:Data;items:Exercise
 }
 
 type Proposal=NonNullable<ReturnType<typeof proposeLift>>&{e:Exercise}
-const targetText=(t:Target)=>(t.kg?fmt(t.kg)+' × ':'')+t.reps+(t.kg?'':' pon.')
+const targetText=(t:Target,unit?:Unit)=>unit?setText(t.kg,t.reps,unit):(t.kg?fmt(t.kg)+' × ':'')+t.reps+(t.kg?'':' pon.')
 function Proposals({rows,apply}:{rows:Proposal[];apply:(rows:Proposal[])=>void}){
   const offers=rows.filter(r=>r.offer),carried=rows.filter(r=>r.carried?.slice(0,r.e.sets).some(Boolean))
   return <>
@@ -97,7 +99,7 @@ function Proposals({rows,apply}:{rows:Proposal[];apply:(rows:Proposal[])=>void})
         const {e,previous,raised,date}=row
         const label=[...new Set(row.offer!.slice(0,e.sets).map(o=>fmt(o.kg)))].join(' / ')+' kg'
         return <div className="between" key={e.id}>
-          <span>{e.name}<br/><small className="muted">{niceDate(date)} · {previous.map(targetText).join(', ')}{raised?' · gornja granica dosegnuta':''}</small></span>
+          <span>{e.name}<br/><small className="muted">{niceDate(date)} · {previous.map(t=>targetText(t,e.unit)).join(', ')}{raised?' · gornja granica dosegnuta':''}</small></span>
           <button className="btn" style={{flex:'none',maxWidth:'50%'}} aria-label={'Primijeni '+label+' · '+e.name} onClick={()=>apply([row])}>{label}</button>
         </div>
       })}
@@ -105,7 +107,7 @@ function Proposals({rows,apply}:{rows:Proposal[];apply:(rows:Proposal[])=>void})
     {carried.length>0&&<section className="inset stack" aria-label="Iz prošlog treninga">
       <b>Iz prošlog treninga</b>
       {carried.map(({e,carried})=><div key={e.id}>{e.name}<br/>
-        <small className="muted">{Array.from({length:e.sets},(_,i)=>carried?.[i]?targetText(carried[i]):'po planu').join(', ')}</small></div>)}
+        <small className="muted">{Array.from({length:e.sets},(_,i)=>carried?.[i]?targetText(carried[i],e.unit):'po planu').join(', ')}</small></div>)}
     </section>}
   </>
 }
@@ -122,7 +124,7 @@ export function Start({data,date,slot,onClose,onStart,initial,past=false}:{past?
   function update(next:Exercise[]){
     const changed=next.filter(e=>{
       const old=items.find(i=>i.id===e.id)
-      return old&&(e.kg!==old.kg||(!!choices[e.id]&&(e.min!==old.min||e.max!==old.max)))
+      return old&&(e.kg!==old.kg||e.unit!==old.unit||(!!choices[e.id]&&(e.min!==old.min||e.max!==old.max)))
     })
     if(changed.length)setChoices({...choices,...Object.fromEntries(changed.map(e=>[e.id,'manual' as const]))})
     setItems(next)
@@ -222,7 +224,7 @@ export function Plan({data,onChange,onStart}:{onStart:(t:Template)=>void}&AppDat
       {p.templates.map(k=><div className="card stack" key={k.id}>
         <div className="between"><div><h3>{k.name}</h3><small className="muted">{k.kind} · {k.days.map(d=>days[d-1]).join(', ')||'Bez termina'}</small></div>
           <button className="btn" onClick={()=>setEdit(k.id)}>Uredi</button></div>
-        {k.kind==='snaga'&&k.exercises.map(e=><div className="between" key={e.id}><span>{e.name}</span><b>{e.sets} × {e.min}–{e.max} · {fmt(e.kg)} kg</b></div>)}
+        {k.kind==='snaga'&&k.exercises.map(e=><div className="between" key={e.id}><span>{e.name}</span><b>{e.sets} × {rangeText(e)} · {fmt(e.kg)} kg</b></div>)}
         <button className="btn" onClick={()=>onStart(k)}><Play/>Pokreni danas</button>
       </div>)}
       </>}

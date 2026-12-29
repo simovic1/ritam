@@ -4,8 +4,8 @@ import {
   Minus, Plus, Search, Table2, TrendingDown, TrendingUp, Trophy, Ruler, Utensils, X
 } from 'lucide-react'
 import {
-  addDays, exerciseKey, fmt, volume, weekday,
-  type Data, type Exercise, type FoodDay, type Measurement, type Period, type Session
+  addDays, exerciseKey, fmt, setText, volume, weekday,
+  type Data, type Exercise, type FoodDay, type Measurement, type Period, type Session, type Unit
 } from './model'
 import {
   byDay, completed, dayNumber, massTrend, percentage, rangeStart, scaleTicks, strengthTrend,
@@ -14,6 +14,7 @@ import {
 import { Modal } from './Modal'
 import { StepChart } from './StepChart'
 import { totals } from './nutrition'
+import { unitNames } from './planLogic'
 import { libraryId, rankQuery, relatedItems } from './catalog'
 import './progress.css'
 
@@ -22,6 +23,7 @@ interface CommonProps {
   today: string
   onRecord: (id: string) => void
   onMeasure: (date: string, field?: 'mass' | 'waist' | 'steps') => void
+  onStepGoal: () => void
 }
 interface ProgressProps extends CommonProps {
   compact?: boolean
@@ -32,6 +34,8 @@ interface ProgressProps extends CommonProps {
 const ranges = { '30': '30 dana', '90': '90 dana', year: 'Ova godina', all: 'Sve' }
 const weightedModes = { estimate: 'Procjena 1RM', load: 'Najveća kilaža', volume: 'Volumen' }
 const modes = { ...weightedModes, reps:'Najviše ponavljanja' }
+const modesFor = (unit?: Unit): Record<Mode, string> => unit ?
+  {...modes, reps: unit === 'm' ? 'Najveća udaljenost' : 'Najduže vrijeme'} : modes
 const metrics = { strength: 'Snaga', mass: 'Masa', waist: 'Struk' }
 const accents = { strength: 'var(--fire)', mass: 'var(--blue)', waist: 'var(--teal)' }
 const monthNames = ['Siječanj', 'Veljača', 'Ožujak', 'Travanj', 'Svibanj', 'Lipanj',
@@ -43,7 +47,7 @@ const singular = (n: number) => n % 10 === 1 && n % 100 !== 11
 const few = (n: number) => [2,3,4].includes(n % 10) && ![12,13,14].includes(n % 100)
 const workouts = (n: number) => n + (singular(n) ? ' trening' : ' treninga')
 const activeDays = (n: number) => n + (singular(n) ? ' aktivan dan' : few(n) ? ' aktivna dana' : ' aktivnih dana')
-const setLabel = (p: Point) => p.set ? (p.set.kg ? fmt(p.set.kg, 3) + ' kg × ' + p.set.reps : 'Bez dodatne težine') :
+const setLabel = (p: Point) => p.set ? p.unit ? setText(p.set.kg, p.set.reps, p.unit) : (p.set.kg ? fmt(p.set.kg, 3) + ' kg × ' + p.set.reps : 'Bez dodatne težine') :
   p.count + (singular(p.count ?? 0) ? ' radna serija' : few(p.count ?? 0) ? ' radne serije' : ' radnih serija')
 const deltaLabel = (n: number, precision: number) => n === 0 ? 'Bez promjene' :
   (n > 0 ? '+' : '−') + (Math.abs(n) < .005 ? '< 0,01' : fmt(Math.abs(n), Math.abs(n) < .1 ? 2 : precision))
@@ -88,7 +92,7 @@ function Plot({points, averages, metric, start, today, title, unit, goal, select
     return () => observer.disconnect()
   }, [])
   const {width, height} = dimensions
-  const ticks = scaleTicks([...points, ...averages].map(p => p.value).concat(goal == null ? [] : [goal]), unit==='pon.' ? 1 : metric === 'strength' ? 2.5 : .5,unit==='pon.')
+  const ticks = scaleTicks([...points, ...averages].map(p => p.value).concat(goal == null ? [] : [goal]), ['pon.','m','s'].includes(unit) ? 1 : metric === 'strength' ? 2.5 : .5,['pon.','m','s'].includes(unit))
   const left = 9, right = width - 18 - Math.max(...ticks.map(t => fmt(t).length)) * 6.7
   const top = 14, bottom = height - 31
   const duration = dayNumber(today) - dayNumber(start)
@@ -199,7 +203,7 @@ function PointTable({points, unit, mode, metric, title, open}: Pick<ChartProps, 
     <table aria-label={title}>
       <thead><tr><th>Datum</th>
         {metric !== 'waist' && <th>{metric === 'mass' ? 'Prosjek 7 dana' : mode === 'volume' ? 'Serije' : 'Serija'}</th>}
-        <th>{metric === 'strength' ? modes[mode] : metrics[metric]}</th>
+        <th>{metric === 'strength' ? modesFor(points[0]?.unit)[mode] : metrics[metric]}</th>
       </tr></thead>
       <tbody>{points.slice(-limit).reverse().map(p => <tr key={p.id}>
         <td><button onClick={() => open(p)}>{stamp(p.date, true)}</button></td>
@@ -212,9 +216,10 @@ function PointTable({points, unit, mode, metric, title, open}: Pick<ChartProps, 
   </div>
 }
 
-function explanation(metric: Metric, mode: Mode) {
+function explanation(metric: Metric, mode: Mode, measured?: Unit) {
   if (metric === 'mass') return 'Točke su dnevna vaganja. Linija je prosjek zadnjih 7 dana s barem 4 dana vaganja. Isprekidana crta označava cilj ako je zadan.'
   if (metric === 'waist') return 'Za svaki tjedan od ponedjeljka do nedjelje prikazuje se zadnje mjerenje. Sva su mjerenja dostupna u Povijesti.'
+  if (measured && mode === 'reps') return 'Za svaki trening prikazuje se ' + (measured === 'm' ? 'najveća udaljenost' : 'najduže vrijeme u sekundama') + ' u jednoj potvrđenoj radnoj seriji, neovisno o opterećenju. Metri i vrijeme ne ulaze u volumen ni procjenu 1RM.'
   if (mode === 'reps') return 'Za svaki trening prikazuje se najveći broj ponavljanja u jednoj potvrđenoj radnoj seriji bez dodatne težine. Serije s dodatnim utezima uspoređuju se zasebno.'
   const method = {
     estimate: 'Za 2 do 10 ponavljanja koristimo Epleyjevu formulu kg × (1 + ponavljanja / 30). Za jedno ponavljanje prikazujemo podignutu kilažu. Dulje serije izostavljamo jer je procjena manje pouzdana.',
@@ -224,7 +229,7 @@ function explanation(metric: Metric, mode: Mode) {
   return method[mode] + ' Uspoređujemo potvrđene radne serije iste vježbe s istom opremom i vanjskim opterećenjem. Preimenovanje u biblioteci čuva povijest. Za bučice se računa po ruci.'
 }
 
-export function Progress({compact, data, today, exercise, fromLibrary, onRecord, onMeasure}: ProgressProps) {
+export function Progress({compact, data, today, exercise, fromLibrary, onRecord, onMeasure, onStepGoal}: ProgressProps) {
   // Editing a live set replaces the sessions array, but leaves every completed
   // workout intact. Keep the chart and its calculations stable in that case.
   const cachedHistory=useRef<Session[]>([])
@@ -234,10 +239,10 @@ export function Progress({compact, data, today, exercise, fromLibrary, onRecord,
     return old.length===next.length&&next.every((s,i)=>s===old[i])?old:next
   }, [data.sessions, today])
   useLayoutEffect(()=>{cachedHistory.current=history},[history])
-  const preferred=useMemo(()=>exercise&&({name:exercise.name,equipment:exercise.equipment,catalogId:exercise.catalogId}),
-    [exercise?.name,exercise?.equipment,exercise?.catalogId])
+  const preferred=useMemo(()=>exercise&&({name:exercise.name,equipment:exercise.equipment,catalogId:exercise.catalogId,unit:exercise.unit}),
+    [exercise?.name,exercise?.equipment,exercise?.catalogId,exercise?.unit])
   const exercises = useMemo(() => {
-    type Label=Pick<Exercise,'name'|'equipment'|'catalogId'>
+    type Label=Pick<Exercise,'name'|'equipment'|'catalogId'|'unit'>
     const choices = new Map<string, Label>()
     const labels = new Map(data.library.map(i=>[i.id,i.name]))
     const add = (e: Label) => {
@@ -271,7 +276,8 @@ export function Progress({compact, data, today, exercise, fromLibrary, onRecord,
     }
     return {unloaded,weighted}
   }, [history,key])
-  const mode:Mode=loads.unloaded&&!loads.weighted?'reps':preferredMode==='reps'&&!loads.unloaded?'load':preferredMode
+  const measured=choice?.unit
+  const mode:Mode=measured?(preferredMode==='load'&&loads.weighted?'load':'reps'):loads.unloaded&&!loads.weighted?'reps':preferredMode==='reps'&&!loads.unloaded?'load':preferredMode
   // Give a new diary's first few points the full canvas. An explicit range
   // always wins and every distance on the x axis still represents real days.
   const [manualRange, setRange] = useState<Range|undefined>(fromLibrary?'all':undefined)
@@ -316,7 +322,8 @@ export function Progress({compact, data, today, exercise, fromLibrary, onRecord,
       if (added && lift) {
         choose(exerciseKey(lift))
         setMetric('strength')
-        if (!lift.entries.some(s=>working(s)&&s.kg>0)) setMode('reps')
+        if (lift.unit) setMode('reps')
+        else if (!lift.entries.some(s=>working(s)&&s.kg>0)) setMode('reps')
         else if (mode==='reps'||(mode === 'estimate' && !lift.entries.some(s => working(s) && s.kg > 0 && s.reps <= 10))) setMode('load')
         select(added.date === today ? undefined : added.id)
         if (range !== 'all' && added.date < rangeStart(range, today)) setRange('all')
@@ -339,15 +346,15 @@ export function Progress({compact, data, today, exercise, fromLibrary, onRecord,
   const first = points[0]
   const goal = metric === 'mass' ? data.settings.massGoal : metric === 'waist' ? data.settings.waistGoal : undefined
   const byHand = metric === 'strength' && mode!=='reps' && choice?.equipment === 'bučice'
-  const unit = metric === 'waist' ? 'cm' : metric==='strength'&&mode==='reps'?'pon.':'kg'
+  const unit = metric === 'waist' ? 'cm' : metric==='strength'&&mode==='reps'?measured??'pon.':'kg'
   const decimals = metric === 'strength' ? mode === 'estimate' ? 1 : 3 : 2
-  const title = metric === 'strength' ? (choice ? choice.name + ' · ' : '') + modes[mode] :
+  const title = metric === 'strength' ? (choice ? choice.name + ' · ' : '') + modesFor(measured)[mode] :
     metric === 'mass' ? 'Tjelesna masa' : 'Opseg struka'
   const change = index > 0 ? metric === 'strength' ? percentage(first.value, point.value) : point.value - first.value : undefined
   const Trend = change && change > 0 ? TrendingUp : change && change < 0 ? TrendingDown : Minus
   const todayEntered = metric !== 'strength' && data.measurements.some(m => m.date === today && m[metric] != null)
-  const exerciseOptions = Object.fromEntries([...exercises].map(([id, e]) => [id, e.name + ' · ' + e.equipment]))
-  const repeatedName = choice && [...exercises.values()].some(e => e.name === choice.name && e.equipment !== choice.equipment)
+  const exerciseOptions = Object.fromEntries([...exercises].map(([id, e]) => [id, e.name + ' · ' + e.equipment + (e.unit ? ' · ' + unitNames[e.unit].toLowerCase() : '')]))
+  const repeatedName = choice && [...exercises.values()].some(e => e.name === choice.name && (e.equipment !== choice.equipment || e.unit !== choice.unit))
   const notEnough = metric === 'mass' && point && point.average == null
   const detail = point && [
     dated(point.date, today),
@@ -379,7 +386,10 @@ export function Progress({compact, data, today, exercise, fromLibrary, onRecord,
             <Picker name="Vježba" options={exerciseOptions} value={key} label={repeatedName ? exerciseOptions[key] : choice.name}
               onChange={k => {choose(k); select(undefined)}} /><span aria-hidden>·</span>
           </>}
-          {loads.unloaded&&!loads.weighted?<span>{modes.reps}</span>:
+          {measured?loads.weighted?
+              <Picker name="Mjerilo snage" options={{reps:modesFor(measured).reps,load:modes.load}} value={mode as 'reps'|'load'} onChange={m => {setMode(m); select(undefined)}} />:
+              <span>{modesFor(measured).reps}</span>:
+            loads.unloaded&&!loads.weighted?<span>{modes.reps}</span>:
             loads.unloaded||mode==='reps'?
               <Picker name="Mjerilo snage" options={modes} value={mode} onChange={m => {setMode(m); select(undefined)}} />:
               <Picker name="Mjerilo snage" options={weightedModes} value={mode} onChange={m => {setMode(m); select(undefined)}} />}
@@ -388,7 +398,7 @@ export function Progress({compact, data, today, exercise, fromLibrary, onRecord,
           <CircleHelp size={16} />
         </button>
       </div>
-      {info && <p className="rp-help">{explanation(metric, mode)} Dodirni graf za vrijednost. Istaknuta točka i opis ispod otvaraju zapis.</p>}
+      {info && <p className="rp-help">{explanation(metric, mode, measured)} Dodirni graf za vrijednost. Istaknuta točka i opis ispod otvaraju zapis.</p>}
       {point ? <>
         <div className="rp-stat">
           <strong>{fmt(point.value, decimals)}<small> {unit}{byHand && ' po ruci'}</small></strong>
@@ -425,7 +435,7 @@ export function Progress({compact, data, today, exercise, fromLibrary, onRecord,
           {choice && mode === 'estimate' && strengthTrend(history, key, 'load').length > 0 ?
             <><p>Za procjenu treba radna serija od 1 do 10 ponavljanja.</p>
               <button className="btn" onClick={() => setMode('load')}>Prikaži najveću kilažu</button></> :
-            <p>{choice ? 'Nakon treninga ovdje ćeš vidjeti potvrđene radne serije s opterećenjem.' :
+            <p>{measured ? 'Nakon treninga ovdje ćeš vidjeti potvrđene radne serije.' : choice ? 'Nakon treninga ovdje ćeš vidjeti potvrđene radne serije s opterećenjem.' :
               'Završi trening s utezima za prvi rezultat ili upiši današnju masu.'}</p>}
           {!choice && <button className="btn" onClick={() => {setMetric('mass'); onMeasure(today, 'mass')}}>Upiši masu</button>}
         </> : <>
@@ -435,7 +445,7 @@ export function Progress({compact, data, today, exercise, fromLibrary, onRecord,
         </>}
       </div>}
     </section>
-    {!compact&&<StepChart rows={data.measurements} today={today} end={today} onEdit={onMeasure}/>}
+    {!compact&&<StepChart rows={data.measurements} today={today} end={today} onEdit={onMeasure} goal={data.settings.stepGoal} onGoal={onStepGoal}/>}
     {history.length > 0 && (compact ?
       <CompactCalendar history={history} today={today} openDay={openDay} onAll={(sessions,span) => setModal({title: 'Zadnjih '+span+' dana', sessions})} /> :
       <YearCalendar history={history} today={today} periods={data.periods} openDay={openDay} openMonth={openMonth} />)}
@@ -616,7 +626,7 @@ function WorkoutRow({session: s, record, matchesLift}: {session: Session, record
     <span className="rp-main">
       <b>{s.plan.name}</b>
       {matches.length ? matches.map(lift => <span key={lift.id}>{lift.name} · {lift.entries.filter(working)
-        .map(e => (e.kg > 0 ? fmt(e.kg) + ' kg × ' : '') + e.reps + (e.rpe != null ? ' RPE ' + fmt(e.rpe) : '')).join(', ')}</span>) :
+        .map(e => (lift.unit ? setText(e.kg, e.reps, lift.unit) : (e.kg > 0 ? fmt(e.kg) + ' kg × ' : '') + e.reps) + (e.rpe != null ? ' RPE ' + fmt(e.rpe) : '')).join(', ')}</span>) :
         <span>{extras || lifts.map(l => l.name).join(' · ') || s.plan.kind}</span>}
       {s.note && <span className="rp-note">{s.note}</span>}
     </span>

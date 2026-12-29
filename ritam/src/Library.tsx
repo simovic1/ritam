@@ -1,9 +1,9 @@
 import {createContext,memo,useContext,useMemo,useRef,useState} from 'react'
 import {ArrowRight,ChartNoAxesCombined,ChevronDown,Clock3,Dumbbell,Globe,Info,ScanLine,Pencil,Play,Plus,Search,SlidersHorizontal,Star,Trophy,X} from 'lucide-react'
-import {equipment,itemKey,localItems,movements,muscles,toggleFavorite,updateItem,type LibraryItem,type Movement,type Muscle} from './catalog'
+import {equipment,localItems,movements,muscles,toggleFavorite,updateItem,type LibraryItem,type Movement,type Muscle} from './catalog'
 import {asExercise,filterRows,initialFilters,libraryRows,usageCount,type ExerciseRow,type Filters,type Scope} from './libraryLogic'
-import {fmt,niceDate,type Data,type Equipment,type Exercise,type Template} from './model'
-import {blank} from './planLogic'
+import {amount,exerciseKey,fmt,setText,niceDate,type Data,type Equipment,type Exercise,type Template} from './model'
+import {blank,unitNames} from './planLogic'
 import {makeLift,prepareLift} from './workoutLogic'
 import {Anatomy,MuscleIcon} from './Anatomy'
 import {Modal} from './Modal'
@@ -30,8 +30,8 @@ function Fav({row,toggle}:{row:ExerciseRow;toggle:()=>void}){
 }
 function Load({row}:{row:ExerciseRow}){
   if(!row.last)return null
-  const {kg,reps}=row.last.set
-  return <>{kg?fmt(kg)+' kg × '+reps:reps+' pon.'}{row.item.equipment==='bučice'?' po ruci':''}</>
+  const {set:{kg,reps},unit}=row.last
+  return <>{setText(kg,reps,unit)}{row.item.equipment==='bučice'?' po ruci':''}</>
 }
 const Sparkline=memo(function Sparkline({row,large=false}:{row:ExerciseRow;large?:boolean}){
   const weighted=row.history.some(h=>h.maxKg>0)
@@ -75,6 +75,7 @@ function UseExercise({data,exercise,onClose,onStart,onActive}:Props&{exercise:Ex
 function Detail({row,toggle,close,choose,edit,onRecord,onProgress,picking}:{row:ExerciseRow;toggle:()=>void;close:()=>void;choose:()=>void;edit:()=>void;picking:boolean}&Pick<Props,'onRecord'|'onProgress'>){
   const item=row.item, last=row.last
   const max=Math.max(0,...row.history.map(h=>h.maxKg))
+  const unit=last?last.unit:item.unit==='reps'?undefined:item.unit
   const best=Math.max(0,...row.history.map(h=>h.best))
   return <Modal title="Detalji vježbe" onClose={close}><div className="stack">
     <div className="between">
@@ -85,18 +86,18 @@ function Detail({row,toggle,close,choose,edit,onRecord,onProgress,picking}:{row:
       <div><small>Oprema</small><b>{item.equipment}</b></div>
       <div><small>Pokret</small><b>{item.movement??'—'}</b></div>
       <div><small>Glavna skupina</small><b>{item.muscle??'—'}</b></div>
-      <div><small>Unos</small><b>{item.equipment==='bučice'?'kg po ruci':item.equipment==='vlastita težina'?'Ponavljanja i dodatni kg':'kg i ponavljanja'}</b></div>
+      <div><small>Unos</small><b>{unit?unitNames[unit]+' i '+(item.equipment==='bučice'?'kg po ruci':item.equipment==='vlastita težina'?'dodatni kg':'kg'):item.equipment==='bučice'?'kg po ruci':item.equipment==='vlastita težina'?'Ponavljanja i dodatni kg':'kg i ponavljanja'}</b></div>
     </div>
     {!!item.secondary.length&&<div><small className="muted">Pomoćne skupine</small><p>{item.secondary.join(' · ')}</p></div>}
     {!!item.aliases.length&&<details><summary>Drugi nazivi</summary><p className="muted">{item.aliases.join(' · ')}</p></details>}
     {last&&<section className="lib-record">
-      <div className="between"><b className="row"><Trophy size={17}/>{max?'Najveća kilaža':'Najviše ponavljanja'}</b>
-        <b>{max?fmt(max)+' kg':Math.max(...row.history.map(h=>h.maxReps))+' pon.'}</b></div>
+      <div className="between"><b className="row"><Trophy size={17}/>{max?'Najveća kilaža':unit==='m'?'Najveća udaljenost':unit==='s'?'Najduže vrijeme':'Najviše ponavljanja'}</b>
+        <b>{max?fmt(max)+' kg':amount(Math.max(...row.history.map(h=>h.maxReps)),unit)}</b></div>
       <Sparkline row={row} large/>
       {best>0&&<div className="muted">Najbolja procjena 1RM · {fmt(best,1)} kg</div>}
       <div className="between wrap"><span>Prošli put · {niceDate(last.session.date)}</span><b><Load row={row}/></b></div>
       {(onProgress||onRecord)&&<div className="lib-record-actions">
-        {onProgress&&<button className="btn" onClick={()=>{close();onProgress(itemKey(item))}}><ChartNoAxesCombined/>Napredak</button>}
+        {onProgress&&<button className="btn" onClick={()=>{close();onProgress(exerciseKey({...item,catalogId:item.id,unit}))}}><ChartNoAxesCombined/>Napredak</button>}
         {onRecord&&<button className="btn" onClick={()=>{close();onRecord(last.session.id)}}>Zadnji zapis<ArrowRight/></button>}
       </div>}
     </section>}

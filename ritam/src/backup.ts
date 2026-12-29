@@ -17,7 +17,7 @@ const equipment = z.enum(['šipka','bučice','sprava','vlastita težina','ostalo
 const dayNumbers = z.array(z.number().int().min(1).max(7)).refine(days=>new Set(days).size===days.length)
 
 const exercise = z.strictObject({
-  id, catalogId:id.optional(), name:z.string(), equipment, sets:count, min:count, max:count, kg, rpe,
+  id, catalogId:id.optional(), name:z.string(), equipment, unit:z.enum(['m','s']).optional(), sets:count, min:count, max:count, kg, rpe,
   rest:count, warmup:count, short:count.optional(), quick:count.optional(),
   note, muscle:note, main:z.boolean().optional(), superset:note,
 })
@@ -55,11 +55,11 @@ const settings = z.strictObject({
   theme:z.enum(['auto','light','dark']), bar:z.number().positive(), step:z.number().positive(),
   pairs:z.record(z.string().refine(key=>plateSizes.some(p=>String(p)===key)),count.max(99)),
   rest:z.boolean(), restSignal:z.boolean().optional(), awake:z.boolean().optional(), massGoal:goal, waistGoal:goal,
-  kcalGoal:kcal.positive().optional(), proteinGoal:protein.positive().optional(),
+  stepGoal:count.positive().max(999999).optional(), kcalGoal:kcal.positive().optional(), proteinGoal:protein.positive().optional(),
 })
 const item=z.strictObject({
   id,name:z.string().trim().min(1),en:z.string(),aliases:z.array(z.string()),equipment,
-  muscle:z.enum(muscles).optional(),secondary:z.array(z.enum(muscles)),movement:z.enum(movements).optional(),
+  muscle:z.enum(muscles).optional(),secondary:z.array(z.enum(muscles)),movement:z.enum(movements).optional(),unit:z.enum(['reps','m','s']).optional(),
   source:z.string().regex(/^https:\/\/wger\.de\/api\/v2\/exerciseinfo\/\d+\/$/).optional(),attribution:note,license:note
 }).refine(row=>!localItems.has(row.id)||localItems.get(row.id)?.equipment===row.equipment)
 const library=z.array(item).refine(uniqueIds)

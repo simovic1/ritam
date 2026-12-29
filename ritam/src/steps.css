@@ -3,7 +3,10 @@
 .step-number{display:grid;font-size:13px;color:var(--soft)}
 .step-number strong{color:var(--text);font-size:clamp(28px,4vw,40px);line-height:1.15;letter-spacing:-.05em}
 .step-number b{color:var(--text)}
-.step-week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}
+.step-result{margin:10px 0 0;font-size:13px;color:var(--soft)}
+.step-result b{color:var(--text)}
+.step-goal{position:absolute;inset-inline:0;top:calc(6px + 64px * var(--goal));border-top:2px dashed var(--fire);z-index:1;pointer-events:none;transform:translateY(-1px)}
+.step-week{position:relative;display:grid;grid-template-columns:repeat(7,minmax(0,1fr))}
 .step-week button{display:grid;justify-items:center;gap:3px;border-radius:10px;padding-block:6px;min-width:0;font-size:12px}
 .step-week button:hover{background:var(--fog)}
 .step-week small{color:var(--soft);font-size:clamp(9px,2.4vw,12px);letter-spacing:-.02em}
@@ -11,6 +14,8 @@
 .step-track span{width:100%;min-height:3px;border-radius:inherit;background:color-mix(in srgb,var(--teal) 52%,var(--panel))}
 .step-selected .step-track span,.step-week button:hover .step-track span{background:var(--teal)}
 .step-selected .step-track{box-shadow:0 0 0 1px var(--teal)}
+.step-has-goal button:not(.step-reached) .step-track span{background:color-mix(in srgb,var(--teal) 38%,var(--panel))}
+.step-has-goal .step-reached .step-track span{background:var(--teal)}
 @media(max-width:700px){
   .step-body{grid-template-columns:1fr;gap:8px}
   .step-number{grid-template-columns:1fr auto;align-items:center;gap:1px 5px}

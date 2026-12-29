@@ -14,7 +14,7 @@ import { Progress, History } from './Progress'
 import { Plan, Start, days } from './Plan'
 import { moveSlot,pastSession,slots,periodAt,repeatTemplate,type Slot } from './planLogic'
 import { Settings } from './Settings'
-import { MeasurementDialog,RecordDialog,comparison } from './Records'
+import { MeasurementDialog,RecordDialog,StepGoal,comparison } from './Records'
 import { Modal } from './Modal'
 import { Library, LibraryCommit } from './Library'
 import { BookOpen,Utensils,Smartphone } from 'lucide-react'
@@ -31,7 +31,7 @@ const icons=[Dumbbell,ChartNoAxesCombined,HistoryIcon,ClipboardList,BookOpen,Ute
 type Page=typeof pages[number]
 const hashes:Record<Page,string>={Danas:'',Napredak:'#napredak',Povijest:'#povijest',Plan:'#plan',Vježbe:'#vjezbe',Prehrana:'#prehrana',Postavke:'#postavke'}
 const hashFor=(page:Page)=>hashes[page]
-type Dialog={type:'record';id:string}|{type:'past';session:Session}|{type:'measure';date:string;focus?:'mass'|'waist'|'steps'}|{type:'start';date:string;slot?:Slot;initial?:Template}|{type:'move';slot:Slot}|({type:'meal'}&MealRequest)
+type Dialog={type:'record';id:string}|{type:'past';session:Session}|{type:'measure';date:string;focus?:'mass'|'waist'|'steps'}|{type:'start';date:string;slot?:Slot;initial?:Template}|{type:'move';slot:Slot}|{type:'stepGoal'}|({type:'meal'}&MealRequest)
 const profile:Profile=new URLSearchParams(location.search).has('primjer')?'demo':'personal'
 function Brand(){
   return <div className="brand"><svg viewBox="0 0 42 32" width="36" height="28" aria-hidden="true"><path fill="currentColor" d="M1 30 11 2h8L9 30zm11 0L22 2h8L20 30zm11 0L33 2h8L31 30z"/></svg>RITAM</div>
@@ -59,6 +59,7 @@ function App(){
   const [date,setDate]=useState(iso)
   const [dialog,open]=useState<Dialog>()
   const measure=useCallback((day:string,focus?:'mass'|'waist'|'steps')=>open({type:'measure',date:day,focus}),[])
+  const stepGoal=useCallback(()=>open({type:'stepGoal'}),[])
   const [expanded,expand]=useState(false)
   const [undo,setUndo]=useState<{data:Data;msg:string}>()
   const [dark,setDark]=useState(()=>matchMedia('(prefers-color-scheme: dark)').matches)
@@ -151,8 +152,25 @@ function App(){
   }
   const jumpDate=(value:string)=>{if(value)setDate(value)}
   const isFuture=date>today
-  const chartProps={data:d,today,onRecord:record,onMeasure:measure}
+  const chartProps={data:d,today,onRecord:record,onMeasure:measure,onStepGoal:stepGoal}
   const when=at(date).toLocaleDateString('hr-HR',{weekday:'long',day:'numeric',month:'long',year:date.slice(0,4)!==today.slice(0,4)?'numeric':undefined})
+  // Daily entries lead the page. A workout in progress stays on top until it ends.
+  const dayCards=here&&<div className="home-day">
+    <section className="card quick">
+      <div className="between wrap">
+        <div><h2>Dnevni unos</h2>{current?.mass&&current.sleep!=null&&current.pulse&&<small className="muted">{fmt(current.mass)} kg · {fmt(current.sleep)} h sna · {current.pulse} otk./min</small>}</div>
+        <button className="btn" disabled={isFuture} onClick={()=>measure(date)}><Scale/>{current?'Uredi mjerenja':'Upiši mjerenja'}</button>
+      </div>
+      <div className="quick-stats">
+        {(['mass','waist'] as const).map(field=>{const reading=latest(field);return <button key={field} disabled={isFuture} onClick={()=>measure(date,field)}>
+          <span>{field==='mass'?'Masa':'Struk'}</span><b>{reading?fmt(reading[field]!)+' '+(field==='mass'?'kg':'cm'):'—'}</b><small>{reading?niceDate(reading.date):'Bez mjerenja'}</small>
+        </button>})}
+        <button onClick={()=>navigate('Povijest')}><span>Treninzi</span><b>{weekDone}{weekPlan.length?' / '+weekPlan.length:''}</b><small>Ovaj tjedan</small></button>
+      </div>
+    </section>
+    {!isFuture&&<MealShortcut data={d} date={date} onMeal={meal} onOpen={()=>showFood(date)}/>}
+    {!isFuture&&<StepChart rows={d.measurements} end={date} today={today} onEdit={measure} goal={d.settings.stepGoal} onGoal={stepGoal}/>}
+  </div>
   return <LibraryCommit.Provider value={commit}><div className="shell">
     <aside className="side">
       <Brand/>
@@ -202,6 +220,7 @@ function App(){
             })}
           </div>
         </div>
+        {!session&&dayCards}
         <div className="home-layout">
           <div className="home-lift">
             {session?<Workout key={session.id} data={d} session={session} onCancel={()=>commit({...d,sessions:d.sessions.filter(s=>s!==session)},'Trening uklonjen')}
@@ -229,20 +248,7 @@ function App(){
           </div>
           <div className="home-progress"><Progress compact {...chartProps} exercise={exercise}/></div>
         </div>
-        {!isFuture&&<MealShortcut data={d} date={date} onMeal={meal} onOpen={()=>showFood(date)}/>}
-        <section className="card quick">
-          <div className="between wrap">
-            <div><h2>Dnevni unos</h2>{current?.mass&&current.sleep!=null&&current.pulse&&<small className="muted">{fmt(current.mass)} kg · {fmt(current.sleep)} h sna · {current.pulse} otk./min</small>}</div>
-            <button className="btn" disabled={isFuture} onClick={()=>measure(date)}><Scale/>{current?'Uredi mjerenja':'Upiši mjerenja'}</button>
-          </div>
-          <div className="quick-stats">
-            {(['mass','waist'] as const).map(field=>{const reading=latest(field);return <button key={field} disabled={isFuture} onClick={()=>measure(date,field)}>
-              <span>{field==='mass'?'Masa':'Struk'}</span><b>{reading?fmt(reading[field]!)+' '+(field==='mass'?'kg':'cm'):'—'}</b><small>{reading?niceDate(reading.date):'Bez mjerenja'}</small>
-            </button>})}
-            <button onClick={()=>navigate('Povijest')}><span>Treninzi</span><b>{weekDone}{weekPlan.length?' / '+weekPlan.length:''}</b><small>Ovaj tjedan</small></button>
-          </div>
-        </section>
-        {!isFuture&&<StepChart rows={d.measurements} end={date} today={today} onEdit={measure}/>}
+        {session&&dayCards}
       </>}
       {page==='Plan'&&<Plan data={d} onChange={commit} onStart={t=>start(slots(d,today).find(s=>s.template.id===t.id&&!s.skipped&&!s.session),t)}/>}
       {page==='Postavke'&&<Settings data={d} onChange={commit} profile={profile} app={app} saving={saving||!!fault||stale}/>}
@@ -266,6 +272,7 @@ function App(){
     {dialog?.type==='record'&&<RecordDialog data={d} id={dialog.id} onClose={close} onChange={commit} onRepeat={active?undefined:s=>start(undefined,repeatTemplate(s))}/>}
     {dialog?.type==='past'&&<RecordDialog data={d} draft={dialog.session} onClose={close} onChange={commit}/>}
     {dialog?.type==='measure'&&<MeasurementDialog data={d} date={dialog.date} focus={dialog.focus} onClose={close} onChange={commit}/>}
+    {dialog?.type==='stepGoal'&&<StepGoal data={d} onClose={close} onChange={commit}/>}
     {undo&&<div className="snack row" role="status">{undo.msg}<button onClick={()=>commit(undo.data)} className="row"><Undo2/>Poništi</button><button className="icon" aria-label="Zatvori obavijest" onClick={()=>setUndo(undefined)}><X/></button></div>}
   </div></LibraryCommit.Provider>
 }

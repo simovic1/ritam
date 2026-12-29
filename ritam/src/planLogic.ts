@@ -1,9 +1,13 @@
-import {at,uid,weekday,exerciseKey,type Data,type Template,type Exercise,type Equipment,type Period,type Variant,type Session} from './model'
+import {at,uid,weekday,exerciseKey,type Data,type Template,type Exercise,type Equipment,type Unit,type Period,type Variant,type Session} from './model'
 import {makeLift,previousMatch} from './workoutLogic'
 
 export const blank = (name='Trening A'):Template=>({id:uid(),label:'A',kind:'snaga',name,days:[],exercises:[]})
 export function newExercise(name:string,equipment:Equipment):Exercise {
   return {id:uid(),name,equipment,kg:equipment==='šipka'?20:0,rest:90,warmup:0,min:5,max:8,sets:3}
+}
+export const unitNames={reps:'Ponavljanja',m:'Metri',s:'Vrijeme'} as const
+export function unitFields(unit?:Unit):Pick<Exercise,'unit'|'min'|'max'>{
+  return unit==='m'?{unit,min:20,max:40}:unit==='s'?{unit,min:30,max:60}:{unit:undefined,min:5,max:8}
 }
 export function editCount(initial:Exercise,field:'sets'|'min'|'max',value:number):Partial<Exercise>{
   if(field==='min')return {min:value,max:Math.max(value,initial.max)}

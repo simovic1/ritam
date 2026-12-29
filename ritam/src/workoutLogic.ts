@@ -1,5 +1,5 @@
 import { exerciseKey, uid } from './model'
-import type { Data, Exercise, Lift, LiftSet, Session, Template } from './model'
+import type { Data, Exercise, Lift, LiftSet, Session, Template, Unit } from './model'
 
 export interface Load {
   plates: number[] | null
@@ -266,12 +266,12 @@ export function decimal(value: string) {
   return /^\d+([.,]\d{1,3})?$/.test(value.trim()) ? Number(value.replace(',', '.')) : NaN
 }
 
-export function parseDraft(entry: LiftSet, draft: SetDraft): LiftSet | string {
+export function parseDraft(entry: LiftSet, draft: SetDraft, unit?: Unit): LiftSet | string {
   const kg = decimal(draft.kg)
   const reps = decimal(draft.reps)
   const rpe = draft.rpe.trim() ? decimal(draft.rpe) : undefined
   if (!Number.isFinite(kg) || kg < 0 || kg > 9999) return 'Unesi kilažu od 0 do 9.999 kg.'
-  if (!Number.isInteger(reps) || reps < 1 || reps > 9999) return 'Unesi cijeli broj ponavljanja od 1 do 9.999.'
+  if (!Number.isInteger(reps) || reps < 1 || reps > 9999) return 'Unesi cijeli broj ' + (unit === 'm' ? 'metara' : unit === 's' ? 'sekundi' : 'ponavljanja') + ' od 1 do 9.999.'
   if (rpe != null && !(rpe >= 1 && rpe <= 10)) return 'Unesi RPE od 1 do 10 ili ostavi prazno.'
   return { ...entry, kg, reps, rpe }
 }

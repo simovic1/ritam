@@ -5,6 +5,7 @@ import { inspectFile, plateSizes, serializePlan, type Preview } from './backup'
 import { exportFile } from './storage'
 import { Modal } from './Modal'
 import { FoodGoals } from './MealEditor'
+import { StepGoal } from './Records'
 import { armSignal,canStayAwake,playSignal } from './useWorkoutDevice'
 import { AppSetup } from './AppSetup'
 import type {AppInstall} from './useAppInstall'
@@ -49,7 +50,7 @@ export function Settings({data,onChange,profile,app,saving}:Props){
   const [notice,setNotice]=useState('')
   const [backupAction,setBackupAction]=useState(true)
   const [pending,setPending]=useState<{preview:Preview;original:Data;filename:string}>()
-  const [goals,showGoals]=useState(false)
+  const [goals,showGoals]=useState<'food'|'steps'>()
   const [busy,setBusy]=useState(false)
   const chooser=useRef<HTMLInputElement>(null)
   const mode=useRef<Preview['mode']>('restore')
@@ -113,8 +114,10 @@ export function Settings({data,onChange,profile,app,saving}:Props){
         <h2>Ciljevi</h2>
         <div className="pref-fields">{fields(['massGoal','waistGoal'])}</div>
         <p className="muted">Cilj će se pojaviti na grafu. Izbriši vrijednost za uklanjanje cilja.</p>
-        <button className="btn" onClick={()=>showGoals(true)}>Dnevni ciljevi prehrane</button>
-        {goals&&<FoodGoals data={data} onChange={onChange} onClose={()=>showGoals(false)}/>}
+        <button className="btn" onClick={()=>showGoals('steps')}>Dnevni cilj koraka{settings.stepGoal?' · '+fmt(settings.stepGoal,0):''}</button>
+        <button className="btn" onClick={()=>showGoals('food')}>Dnevni ciljevi prehrane</button>
+        {goals==='steps'&&<StepGoal data={data} onChange={onChange} onClose={()=>showGoals(undefined)}/>}
+        {goals==='food'&&<FoodGoals data={data} onChange={onChange} onClose={()=>showGoals(undefined)}/>}
       </section>
       <section className="card stack">
         <h2>Pohrana i kopije</h2>

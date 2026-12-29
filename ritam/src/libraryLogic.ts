@@ -1,11 +1,12 @@
 import {estimate,working} from './analytics'
 import {libraryId,localItems,normalize,rankQuery,relatedItems,type LibraryItem,type Movement,type Muscle} from './catalog'
-import {iso,uid,type Data,type Equipment,type Exercise,type LiftSet,type Session} from './model'
-import {newExercise,periodAt} from './planLogic'
+import {iso,uid,type Data,type Equipment,type Exercise,type LiftSet,type Session,type Unit} from './model'
+import {newExercise,periodAt,unitFields} from './planLogic'
 
 type Usage = {
   session:Session
   set:LiftSet
+  unit?:Unit
   best:number
   maxKg:number
   maxReps:number
@@ -40,13 +41,13 @@ export function libraryRows(data:Data,today=iso()):ExerciseRow[]{
       for(const set of lift.entries){
         if(!working(set))continue
         let entry=row.last
-        if(!entry||entry.session!==session){
-          entry={session,set,best:0,maxKg:0,maxReps:0}
+        if(!entry||entry.session!==session||entry.unit!==lift.unit){
+          entry={session,set,unit:lift.unit,best:0,maxKg:0,maxReps:0}
           row.history.push(entry)
           row.last=entry
         }
         entry.set=set
-        entry.best=Math.max(entry.best,estimate(set.kg,set.reps)??0)
+        entry.best=Math.max(entry.best,lift.unit?0:estimate(set.kg,set.reps)??0)
         entry.maxKg=Math.max(entry.maxKg,set.kg)
         entry.maxReps=Math.max(entry.maxReps,set.reps)
       }
@@ -55,6 +56,7 @@ export function libraryRows(data:Data,today=iso()):ExerciseRow[]{
   for(const row of rows.values()){
     const last=row.last
     if(!last)continue
+    if(row.history.some(h=>h.unit!==last.unit))row.history=row.history.filter(h=>h.unit===last.unit)
     const source=last.session.lifts.findLast(l=>l.entries.includes(last.set))
     if(source){
       const {entries,...definition}=source
@@ -70,7 +72,10 @@ export function libraryRows(data:Data,today=iso()):ExerciseRow[]{
 
 export function asExercise(row:ExerciseRow,bar:number):Exercise{
   const {item,defaults}=row
-  const base=defaults??newExercise(item.name,item.equipment)
+  let base=defaults??newExercise(item.name,item.equipment)
+  // A unit chosen in the library replaces the one from an older plan or workout.
+  const unit=item.unit==='reps'?undefined:item.unit
+  if(item.unit&&unit!==base.unit)base={...base,...unitFields(unit)}
   return {...base,sets:Math.min(50,base.sets),warmup:Math.min(20,base.warmup),id:uid(),catalogId:item.id,name:item.name,equipment:item.equipment,muscle:item.muscle??base.muscle,
     kg:!defaults&&item.equipment==='šipka'?bar:base.kg}
 }

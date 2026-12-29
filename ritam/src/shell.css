@@ -69,7 +69,8 @@ main{width:100%;min-width:0}
 .home-lift:has(.daily-list) .intro{min-height:auto}
 .daily-list{margin-top:var(--gap);display:grid;gap:6px;padding-block:12px}
 .daily-list .between>button:first-child{padding:8px 0;text-align:left;font-weight:620;overflow-wrap:anywhere}
-.quick{margin-top:var(--gap)}
+.home-day{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--gap);margin-block:var(--gap)}
+.home-day>*{margin:0}
 .quick-stats{margin-top:16px}
 .quick-stats button{display:flex;gap:10px;justify-content:space-between;align-items:center;padding:17px}
 .quick-stats button:hover{background:var(--rule)}

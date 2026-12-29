@@ -1,4 +1,4 @@
-import { addDays, exerciseKey, monday, type LiftSet, type Measurement, type Session } from './model'
+import { addDays, exerciseKey, monday, type LiftSet, type Measurement, type Session, type Unit } from './model'
 
 export type Metric = 'strength' | 'mass' | 'waist'
 export type Mode = 'estimate' | 'load' | 'volume' | 'reps'
@@ -8,6 +8,7 @@ export interface Point {
   date: string
   value: number
   set?: LiftSet
+  unit?: Unit
   count?: number
   record?: boolean
   average?: number
@@ -42,10 +43,15 @@ export const working = (s: LiftSet) => s.done && !s.skipped && !s.warmup
 // Keep the full history until after calculating records. A range change cannot create a PR.
 export function strengthTrend(history: Session[], key: string, mode: Mode): Point[] {
   const points: Point[] = []
+  let unit: Unit | undefined
   let best: number | undefined
   for (const session of history) {
-    const sets = session.lifts.filter(lift => exerciseKey(lift) === key)
-      .flatMap(lift => lift.entries).filter(set => working(set) && set.reps > 0 && (mode==='reps' ? set.kg===0 : set.kg > 0))
+    const lifts = session.lifts.filter(lift => exerciseKey(lift) === key)
+    if (lifts.length) unit = lifts[0].unit
+    // Metres and seconds have no 1RM or volume. Their best result counts at any load.
+    if (unit && (mode === 'estimate' || mode === 'volume')) continue
+    const sets = lifts.flatMap(lift => lift.entries).filter(set => working(set) && set.reps > 0 &&
+      (mode === 'reps' ? !!unit || set.kg === 0 : set.kg > 0))
     if (!sets.length) continue
     let value = 0, source: LiftSet | undefined
     for (const set of sets) {
@@ -62,7 +68,7 @@ export function strengthTrend(history: Session[], key: string, mode: Mode): Poin
     if (!value) continue
     const record = best !== undefined && value > best + 1e-8
     best = Math.max(value, best ?? 0)
-    points.push({ id: session.id, date: session.date, value, set: source, count: sets.length, record })
+    points.push({ id: session.id, date: session.date, value, set: source, unit, count: sets.length, record })
   }
   return points
 }

@@ -127,7 +127,7 @@ describe('Mjerenja i kalendar', () => {
 })
 
 describe('Prikaz zapisa', () => {
-  const props = () => ({today, data: emptyData(), onMeasure() {}, onRecord() {}})
+  const props = () => ({today, data: emptyData(), onMeasure() {}, onRecord() {}, onStepGoal() {}})
   it('displays the first entry without a fictitious comparison', () => {
     const p = props()
     expect(renderToStaticMarkup(createElement(Progress, p))).toContain('Upiši masu')

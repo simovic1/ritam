@@ -5,6 +5,7 @@ import {type Equipment,uid} from './model'
 import {Modal} from './Modal'
 import {licenseUrl} from './wger'
 import {duplicate} from './libraryLogic'
+import {unitNames} from './planLogic'
 
 export function Credit({item}:{item:Partial<LibraryItem>}){
   if(!item.source)return null
@@ -46,6 +47,8 @@ export function LibraryForm({draft,all,onSave,onRemove,onClose,editing}:Props){
         <option value="" disabled>Odaberi opremu</option>{equipment.map(g=><option key={g}>{g}</option>)}</select></label>
         <label className="field">Vrsta pokreta<select value={values.movement??''} onChange={e=>patch({movement:e.target.value as Movement||undefined})}>
           <option value="">Bez oznake</option>{movements.map(m=><option key={m}>{m}</option>)}</select></label></div>
+      <label className="field">Mjeri se<select value={values.unit??'reps'} onChange={e=>patch({unit:e.target.value as LibraryItem['unit']})}>
+        {Object.entries(unitNames).map(([id,name])=><option key={id} value={id}>{name}</option>)}</select></label>
       <label className="field">Glavna mišićna skupina<select value={values.muscle??''} onChange={e=>patch({muscle:e.target.value as Muscle||undefined})}>
         <option value="">Bez oznake</option>{muscles.map(m=><option key={m}>{m}</option>)}</select></label>
       <details className="exercise-editor"><summary>Pomoćne skupine ({item?.secondary.length??0})</summary>
